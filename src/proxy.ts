@@ -6,10 +6,13 @@ import { type NextRequest } from "next/server";
 const intlMiddleware = createIntlMiddleware(routing);
 
 export default async function proxy(request: NextRequest) {
-  // Refresh the Supabase auth session on every request
   await updateSession(request);
 
-  // Handle locale routing (detection, redirects, rewrites)
+  // Skip i18n for the auth callback route (no locale prefix needed)
+  if (request.nextUrl.pathname.startsWith("/auth/callback")) {
+    return;
+  }
+
   return intlMiddleware(request);
 }
 
