@@ -1,0 +1,75 @@
+{
+  "common": {
+    "appName": "Spice & Advice",
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "back": "Back",
+    "search": "Search"
+  },
+  "nav": {
+    "home": "Home",
+    "recipes": "Recipes",
+    "groups": "Groups",
+    "profile": "Profile"
+  },
+  "auth": {
+    "signIn": "Sign in",
+    "signUp": "Sign up",
+    "signOut": "Sign out",
+    "email": "Email",
+    "password": "Password",
+    "magicLink": "Send magic link",
+    "magicLinkSent": "Check your email for the login link",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?"
+  },
+  "recipes": {
+    "title": "My Recipes",
+    "newRecipe": "New Recipe",
+    "noRecipes": "No recipes yet. Create your first one!",
+    "servings": "Servings",
+    "prepTime": "Prep time",
+    "cookTime": "Cook time",
+    "minutes": "min",
+    "ingredients": "Ingredients",
+    "steps": "Steps",
+    "sections": {
+      "addSection": "Add section",
+      "removeSection": "Remove section",
+      "defaultTitle": "Main",
+      "sectionName": "Section name"
+    },
+    "categories": "Categories",
+    "source": "Source",
+    "addIngredient": "Add ingredient",
+    "addStep": "Add step",
+    "uploadImage": "Upload image"
+  },
+  "groups": {
+    "title": "My Groups",
+    "newGroup": "New Group",
+    "noGroups": "No groups yet. Create one to share recipes!",
+    "members": "Members",
+    "inviteLink": "Invite link",
+    "copyLink": "Copy link",
+    "joinGroup": "Join group",
+    "leaveGroup": "Leave group",
+    "sharedRecipes": "Shared recipes"
+  },
+  "profile": {
+    "title": "Profile",
+    "displayName": "Display name",
+    "language": "Language",
+    "languages": {
+      "en": "English",
+      "hu": "Magyar"
+    }
+  },
+  "home": {
+    "welcome": "Welcome to Spice & Advice",
+    "subtitle": "All your recipes in one place"
+  }
+}

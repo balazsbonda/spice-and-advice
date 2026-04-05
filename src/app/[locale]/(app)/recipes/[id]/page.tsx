@@ -1,0 +1,67 @@
+import { createClient } from "@/lib/supabase/server";
+import { notFound } from "next/navigation";
+import { RecipeView } from "@/components/recipe-view";
+
+export default async function RecipeDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string; locale: string }>;
+}) {
+  const { id } = await params;
+  const supabase = await createClient();
+
+  const { data: recipe } = await supabase
+    .from("recipes")
+    .select(
+      `
+      id,
+      title,
+      description,
+      servings,
+      prep_time_minutes,
+      cook_time_minutes,
+      source_url,
+      source_type,
+      created_by,
+      created_at,
+      recipe_sections(
+        id,
+        title,
+        sort_order,
+        recipe_ingredients(id, name, quantity, unit, sort_order),
+        recipe_steps(id, step_number, instruction, image_url)
+      ),
+      recipe_images(id, storage_path, is_primary),
+      recipe_categories(category_id, categories(id, name, slug))
+    `
+    )
+    .eq("id", id)
+    .single();
+
+  if (!recipe) {
+    notFound();
+  }
+
+  const sortedSections = recipe.recipe_sections
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map((section) => ({
+      ...section,
+      recipe_ingredients: section.recipe_ingredients.sort(
+        (a, b) => a.sort_order - b.sort_order
+      ),
+      recipe_steps: section.recipe_steps.sort(
+        (a, b) => a.step_number - b.step_number
+      ),
+    }));
+
+  return (
+    <div className="mx-auto max-w-lg px-4 py-6">
+      <RecipeView
+        recipe={{
+          ...recipe,
+          recipe_sections: sortedSections,
+        }}
+      />
+    </div>
+  );
+}

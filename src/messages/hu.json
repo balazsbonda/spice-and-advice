@@ -1,0 +1,75 @@
+{
+  "common": {
+    "appName": "Spice & Advice",
+    "loading": "Betöltés...",
+    "save": "Mentés",
+    "cancel": "Mégse",
+    "delete": "Törlés",
+    "edit": "Szerkesztés",
+    "back": "Vissza",
+    "search": "Keresés"
+  },
+  "nav": {
+    "home": "Főoldal",
+    "recipes": "Receptek",
+    "groups": "Csoportok",
+    "profile": "Profil"
+  },
+  "auth": {
+    "signIn": "Bejelentkezés",
+    "signUp": "Regisztráció",
+    "signOut": "Kijelentkezés",
+    "email": "E-mail",
+    "password": "Jelszó",
+    "magicLink": "Bejelentkezési link küldése",
+    "magicLinkSent": "Ellenőrizd az e-mail fiókodat a bejelentkezési linkért",
+    "noAccount": "Nincs még fiókod?",
+    "hasAccount": "Már van fiókod?"
+  },
+  "recipes": {
+    "title": "Receptjeim",
+    "newRecipe": "Új recept",
+    "noRecipes": "Még nincsenek receptjeid. Hozd létre az elsőt!",
+    "servings": "Adag",
+    "prepTime": "Előkészítés",
+    "cookTime": "Sütési idő",
+    "minutes": "perc",
+    "ingredients": "Hozzávalók",
+    "steps": "Lépések",
+    "sections": {
+      "addSection": "Szekció hozzáadása",
+      "removeSection": "Szekció eltávolítása",
+      "defaultTitle": "Fő rész",
+      "sectionName": "Szekció neve"
+    },
+    "categories": "Kategóriák",
+    "source": "Forrás",
+    "addIngredient": "Hozzávaló hozzáadása",
+    "addStep": "Lépés hozzáadása",
+    "uploadImage": "Kép feltöltése"
+  },
+  "groups": {
+    "title": "Csoportjaim",
+    "newGroup": "Új csoport",
+    "noGroups": "Még nincsenek csoportjaid. Hozz létre egyet a receptek megosztásához!",
+    "members": "Tagok",
+    "inviteLink": "Meghívó link",
+    "copyLink": "Link másolása",
+    "joinGroup": "Csatlakozás",
+    "leaveGroup": "Kilépés",
+    "sharedRecipes": "Megosztott receptek"
+  },
+  "profile": {
+    "title": "Profil",
+    "displayName": "Megjelenítendő név",
+    "language": "Nyelv",
+    "languages": {
+      "en": "English",
+      "hu": "Magyar"
+    }
+  },
+  "home": {
+    "welcome": "Üdvözöl a Spice & Advice",
+    "subtitle": "Minden recepted egy helyen"
+  }
+}
