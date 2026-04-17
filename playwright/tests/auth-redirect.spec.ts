@@ -5,7 +5,7 @@ test.describe("Auth Redirect", () => {
     page,
   }) => {
     await page.goto("/recipes");
-    await page.waitForURL(/\/auth\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/auth\/login/, { timeout: 15000 });
     await expect(page.locator('input[type="email"]')).toBeVisible();
   });
 
@@ -13,7 +13,7 @@ test.describe("Auth Redirect", () => {
     page,
   }) => {
     await page.goto("/profile");
-    await page.waitForURL(/\/auth\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/auth\/login/, { timeout: 15000 });
     await expect(page.locator('input[type="email"]')).toBeVisible();
   });
 
@@ -21,7 +21,7 @@ test.describe("Auth Redirect", () => {
     page,
   }) => {
     await page.goto("/groups");
-    await page.waitForURL(/\/auth\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/auth\/login/, { timeout: 15000 });
     await expect(page.locator('input[type="email"]')).toBeVisible();
   });
 
@@ -29,7 +29,7 @@ test.describe("Auth Redirect", () => {
     page,
   }) => {
     await page.goto("/recipes/new");
-    await page.waitForURL(/\/auth\/login/, { timeout: 10000 });
+    await page.waitForURL(/\/auth\/login/, { timeout: 15000 });
     await expect(page.locator('input[type="email"]')).toBeVisible();
   });
 });

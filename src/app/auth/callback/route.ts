@@ -22,7 +22,7 @@ export async function GET(request: Request) {
                 cookieStore.set(name, value, options)
               );
             } catch {
-              // Cookies can't be set in some contexts
+              // Cookies can't be set during static rendering
             }
           },
         },
@@ -32,9 +32,9 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(`${origin}/recipes`);
+      return NextResponse.redirect(new URL("/recipes", origin).toString());
     }
   }
 
-  return NextResponse.redirect(`${origin}/auth/login`);
+  return NextResponse.redirect(new URL("/auth/login", origin).toString());
 }

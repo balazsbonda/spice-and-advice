@@ -5,10 +5,12 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { createRecipe } from "@/lib/actions/recipe";
+import { createRecipe, updateRecipe } from "@/lib/actions/recipe";
 import { createClient } from "@/lib/supabase/client";
+import type { ImportedRecipePayload } from "@/lib/import-recipe-types";
+import type { RecipeSourceType } from "@/lib/recipe-source-type";
 import {
   Plus,
   Trash2,
@@ -41,28 +43,133 @@ interface Category {
   slug: string;
 }
 
-export function RecipeForm() {
+export interface RecipeFormData {
+  id: string;
+  title: string;
+  description: string | null;
+  servings: number;
+  prep_time_minutes: number | null;
+  cook_time_minutes: number | null;
+  source_url: string | null;
+  recipe_sections: Array<{
+    title: string | null;
+    recipe_ingredients: Array<{
+      name: string;
+      quantity: number | null;
+      unit: string | null;
+    }>;
+    recipe_steps: Array<{
+      instruction: string;
+    }>;
+  }>;
+  recipe_categories: Array<{
+    category_id: string;
+  }>;
+}
+
+interface RecipeFormProps {
+  initialData?: RecipeFormData;
+  /** Prefill fields for a new recipe (e.g. after import “Edit before save”). */
+  prefillImported?: ImportedRecipePayload | null;
+  /** Persisted as `recipes.source_type` when creating from import draft. */
+  defaultSourceType?: RecipeSourceType;
+}
+
+function mapImportToSections(recipe: ImportedRecipePayload): Section[] {
+  return recipe.sections.map((s) => ({
+    title: s.title ?? "",
+    ingredients:
+      s.ingredients.length > 0
+        ? s.ingredients.map((ing) => ({
+            name: ing.name,
+            quantity: ing.quantity != null ? String(ing.quantity) : "",
+            unit: ing.unit ?? "",
+          }))
+        : [{ name: "", quantity: "", unit: "" }],
+    steps:
+      s.steps.length > 0
+        ? s.steps.map((st) => ({ instruction: st.instruction }))
+        : [{ instruction: "" }],
+    collapsed: false,
+  }));
+}
+
+export function RecipeForm({
+  initialData,
+  prefillImported,
+  defaultSourceType,
+}: RecipeFormProps) {
   const t = useTranslations();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(
+    initialData?.recipe_categories.map((rc) => rc.category_id) ?? []
+  );
 
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [servings, setServings] = useState("4");
-  const [prepTime, setPrepTime] = useState("");
-  const [cookTime, setCookTime] = useState("");
-  const [sourceUrl, setSourceUrl] = useState("");
+  const [title, setTitle] = useState(
+    () => initialData?.title ?? prefillImported?.title ?? ""
+  );
+  const [description, setDescription] = useState(
+    () => initialData?.description ?? prefillImported?.description ?? ""
+  );
+  const [servings, setServings] = useState(
+    () =>
+      initialData?.servings?.toString() ??
+      prefillImported?.servings?.toString() ??
+      "4"
+  );
+  const [prepTime, setPrepTime] = useState(
+    () =>
+      initialData?.prep_time_minutes != null
+        ? String(initialData.prep_time_minutes)
+        : prefillImported?.prepTimeMinutes != null
+          ? String(prefillImported.prepTimeMinutes)
+          : ""
+  );
+  const [cookTime, setCookTime] = useState(
+    () =>
+      initialData?.cook_time_minutes != null
+        ? String(initialData.cook_time_minutes)
+        : prefillImported?.cookTimeMinutes != null
+          ? String(prefillImported.cookTimeMinutes)
+          : ""
+  );
+  const [sourceUrl, setSourceUrl] = useState(
+    () => initialData?.source_url ?? prefillImported?.sourceUrl ?? ""
+  );
 
-  const [sections, setSections] = useState<Section[]>([
-    {
-      title: "",
-      ingredients: [{ name: "", quantity: "", unit: "" }],
-      steps: [{ instruction: "" }],
-      collapsed: false,
-    },
-  ]);
+  const [sections, setSections] = useState<Section[]>(() => {
+    if (initialData?.recipe_sections) {
+      return initialData.recipe_sections.map((s) => ({
+        title: s.title ?? "",
+        ingredients:
+          s.recipe_ingredients.length > 0
+            ? s.recipe_ingredients.map((ing) => ({
+                name: ing.name,
+                quantity: ing.quantity?.toString() ?? "",
+                unit: ing.unit ?? "",
+              }))
+            : [{ name: "", quantity: "", unit: "" }],
+        steps:
+          s.recipe_steps.length > 0
+            ? s.recipe_steps.map((st) => ({ instruction: st.instruction }))
+            : [{ instruction: "" }],
+        collapsed: false,
+      }));
+    }
+    if (prefillImported?.sections?.length) {
+      return mapImportToSections(prefillImported);
+    }
+    return [
+      {
+        title: "",
+        ingredients: [{ name: "", quantity: "", unit: "" }],
+        steps: [{ instruction: "" }],
+        collapsed: false,
+      },
+    ];
+  });
 
   useEffect(() => {
     const supabase = createClient();
@@ -190,27 +297,34 @@ export function RecipeForm() {
     e.preventDefault();
     setError(null);
 
+    const input = {
+      title,
+      description,
+      servings: parseInt(servings) || 4,
+      prepTimeMinutes: prepTime ? parseInt(prepTime) : null,
+      cookTimeMinutes: cookTime ? parseInt(cookTime) : null,
+      sourceUrl,
+      sections: sections.map((s) => ({
+        title: sections.length > 1 ? s.title || null : null,
+        ingredients: s.ingredients
+          .filter((ing) => ing.name.trim())
+          .map((ing) => ({
+            name: ing.name,
+            quantity: ing.quantity ? parseFloat(ing.quantity) : null,
+            unit: ing.unit,
+          })),
+        steps: s.steps.filter((st) => st.instruction.trim()),
+      })),
+      categoryIds: selectedCategories,
+    };
+
     startTransition(async () => {
-      const result = await createRecipe({
-        title,
-        description,
-        servings: parseInt(servings) || 4,
-        prepTimeMinutes: prepTime ? parseInt(prepTime) : null,
-        cookTimeMinutes: cookTime ? parseInt(cookTime) : null,
-        sourceUrl,
-        sections: sections.map((s) => ({
-          title: sections.length > 1 ? s.title || null : null,
-          ingredients: s.ingredients
-            .filter((ing) => ing.name.trim())
-            .map((ing) => ({
-              name: ing.name,
-              quantity: ing.quantity ? parseFloat(ing.quantity) : null,
-              unit: ing.unit,
-            })),
-          steps: s.steps.filter((st) => st.instruction.trim()),
-        })),
-        categoryIds: selectedCategories,
-      });
+      const result = initialData
+        ? await updateRecipe(initialData.id, input)
+        : await createRecipe({
+            ...input,
+            sourceType: defaultSourceType,
+          });
 
       if (result?.error) {
         setError(result.error);
@@ -218,9 +332,13 @@ export function RecipeForm() {
     });
   }
 
+  const isEdit = !!initialData;
+
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <h1 className="text-2xl font-bold">{t("recipes.newRecipe")}</h1>
+      <h1 className="text-2xl font-bold">
+        {isEdit ? t("recipes.editRecipe") : t("recipes.newRecipe")}
+      </h1>
 
       {error && (
         <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
@@ -230,7 +348,7 @@ export function RecipeForm() {
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="title">{t("recipes.title")}</Label>
+          <Label htmlFor="title">{t("recipes.recipeName")}</Label>
           <Input
             id="title"
             value={title}
@@ -241,7 +359,7 @@ export function RecipeForm() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="description">{t("recipes.source")}</Label>
+          <Label htmlFor="description">{t("recipes.description")}</Label>
           <Input
             id="description"
             value={description}
@@ -283,15 +401,25 @@ export function RecipeForm() {
             />
           </div>
         </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="sourceUrl">{t("recipes.source")}</Label>
+          <Input
+            id="sourceUrl"
+            type="url"
+            value={sourceUrl}
+            onChange={(e) => setSourceUrl(e.target.value)}
+            placeholder="https://..."
+          />
+        </div>
       </div>
 
       <Separator />
 
-      {/* Sections */}
       <div className="space-y-4">
         {sections.map((section, sIdx) => (
           <Card key={sIdx}>
-            <CardHeader className="pb-3">
+            <div className="px-6 py-3">
               <div className="flex items-center justify-between">
                 {sections.length > 1 ? (
                   <Input
@@ -336,11 +464,10 @@ export function RecipeForm() {
                   )}
                 </div>
               </div>
-            </CardHeader>
+            </div>
 
             {!section.collapsed && (
               <CardContent className="space-y-4">
-                {/* Ingredients */}
                 <div className="space-y-2">
                   <Label>{t("recipes.ingredients")}</Label>
                   {section.ingredients.map((ing, iIdx) => (
@@ -396,7 +523,6 @@ export function RecipeForm() {
 
                 <Separator />
 
-                {/* Steps */}
                 <div className="space-y-2">
                   <Label>{t("recipes.steps")}</Label>
                   {section.steps.map((step, stIdx) => (
@@ -454,7 +580,6 @@ export function RecipeForm() {
 
       <Separator />
 
-      {/* Categories */}
       {categories.length > 0 && (
         <div className="space-y-2">
           <Label>{t("recipes.categories")}</Label>

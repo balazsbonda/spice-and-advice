@@ -8,23 +8,48 @@ import { Label } from "@/components/ui/label";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Link } from "@/i18n/navigation";
+import { Separator } from "@/components/ui/separator";
+import { Link, useRouter } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { UtensilsCrossed, Mail, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
   const t = useTranslations();
+  const router = useRouter();
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleMagicLink(e: React.FormEvent) {
+  async function handlePasswordLogin(e: React.FormEvent) {
     e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) {
+      setError(error.message);
+      setLoading(false);
+    } else {
+      router.push("/recipes");
+      router.refresh();
+    }
+  }
+
+  async function handleMagicLink() {
+    if (!email) {
+      setError(t("auth.emailRequired"));
+      return;
+    }
     setLoading(true);
     setError(null);
 
@@ -41,7 +66,7 @@ export default function LoginPage() {
     if (error) {
       setError(error.message);
     } else {
-      setSent(true);
+      setMagicLinkSent(true);
     }
   }
 
@@ -58,18 +83,24 @@ export default function LoginPage() {
         <Card>
           <CardHeader>
             <CardTitle>{t("auth.signIn")}</CardTitle>
-            <CardDescription>{t("auth.magicLink")}</CardDescription>
           </CardHeader>
           <CardContent>
-            {sent ? (
+            {magicLinkSent ? (
               <div className="flex flex-col items-center gap-3 py-4 text-center">
                 <Mail className="h-10 w-10 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
                   {t("auth.magicLinkSent")}
                 </p>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setMagicLinkSent(false)}
+                >
+                  {t("auth.tryAgain")}
+                </Button>
               </div>
             ) : (
-              <form onSubmit={handleMagicLink} className="space-y-4">
+              <form onSubmit={handlePasswordLogin} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="email">{t("auth.email")}</Label>
                   <Input
@@ -84,12 +115,44 @@ export default function LoginPage() {
                   />
                 </div>
 
+                <div className="space-y-2">
+                  <Label htmlFor="password">{t("auth.password")}</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    autoComplete="current-password"
+                  />
+                </div>
+
                 {error && (
                   <p className="text-sm text-destructive">{error}</p>
                 )}
 
                 <Button type="submit" className="w-full" disabled={loading}>
-                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {loading && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  {t("auth.signIn")}
+                </Button>
+
+                <div className="relative my-2">
+                  <Separator />
+                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-2 text-xs text-muted-foreground">
+                    {t("common.or")}
+                  </span>
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={loading}
+                  onClick={handleMagicLink}
+                >
+                  <Mail className="mr-2 h-4 w-4" />
                   {t("auth.magicLink")}
                 </Button>
               </form>

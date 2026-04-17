@@ -10,6 +10,10 @@ export default async function RecipeDetailPage({
   const { id } = await params;
   const supabase = await createClient();
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { data: recipe } = await supabase
     .from("recipes")
     .select(
@@ -54,6 +58,17 @@ export default async function RecipeDetailPage({
       ),
     }));
 
+  const isOwner = user?.id === recipe.created_by;
+
+  let shares: Array<{ group_id: string }> = [];
+  if (isOwner) {
+    const { data } = await supabase
+      .from("recipe_shares")
+      .select("group_id")
+      .eq("recipe_id", id);
+    shares = data ?? [];
+  }
+
   return (
     <div className="mx-auto max-w-lg px-4 py-6">
       <RecipeView
@@ -61,6 +76,8 @@ export default async function RecipeDetailPage({
           ...recipe,
           recipe_sections: sortedSections,
         }}
+        isOwner={isOwner}
+        shares={shares}
       />
     </div>
   );

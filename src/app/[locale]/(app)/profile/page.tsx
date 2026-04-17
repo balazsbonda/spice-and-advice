@@ -1,23 +1,41 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "@/i18n/navigation";
-import { Loader2, LogOut } from "lucide-react";
+import { Loader2, LogOut, User, Lock, Check } from "lucide-react";
 
 export default function ProfilePage() {
   const t = useTranslations();
+  const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [displayName, setDisplayName] = useState("");
   const [language, setLanguage] = useState("en");
+  /** Only navigate locales after save when the user changed language in this session. */
+  const [languageTouched, setLanguageTouched] = useState(false);
   const [email, setEmail] = useState("");
   const [saved, setSaved] = useState(false);
+  const [hasPassword, setHasPassword] = useState(false);
+
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordSaved, setPasswordSaved] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
 
   useEffect(() => {
     const supabase = createClient();
@@ -29,6 +47,8 @@ export default function ProfilePage() {
 
       if (user) {
         setEmail(user.email ?? "");
+        setHasPassword(user.app_metadata?.provider === "email");
+
         const { data: profile } = await supabase
           .from("profiles")
           .select("display_name, language")
@@ -65,19 +85,77 @@ export default function ProfilePage() {
           .eq("id", user.id);
 
         setSaved(true);
+        setTimeout(() => setSaved(false), 3000);
 
-        if (language !== window.location.pathname.split("/")[1]) {
+        if (languageTouched && language !== locale) {
           router.push("/profile", { locale: language as "en" | "hu" });
         }
       }
     });
   }
 
+  async function handlePasswordUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordError(null);
+    setPasswordSaved(false);
+
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError(t("auth.passwordMismatch"));
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      setPasswordError(t("auth.passwordTooShort"));
+      return;
+    }
+
+    setPasswordLoading(true);
+    const supabase = createClient();
+
+    if (hasPassword) {
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
+
+      if (verifyError) {
+        setPasswordError(t("auth.currentPasswordWrong"));
+        setPasswordLoading(false);
+        return;
+      }
+    }
+
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+
+    setPasswordLoading(false);
+
+    if (error) {
+      setPasswordError(error.message);
+    } else {
+      setPasswordSaved(true);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      setHasPassword(true);
+      setTimeout(() => setPasswordSaved(false), 3000);
+    }
+  }
+
   async function handleSignOut() {
     const supabase = createClient();
     await supabase.auth.signOut();
-    router.push("/auth/login");
+    router.push("/");
+    router.refresh();
   }
+
+  const passwordTitle = hasPassword
+    ? t("profile.changePassword")
+    : t("profile.setPassword");
+  const passwordHint = hasPassword
+    ? t("profile.changePasswordHint")
+    : t("profile.setPasswordHint");
 
   return (
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
@@ -85,13 +163,16 @@ export default function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{t("profile.title")}</CardTitle>
+          <CardTitle className="text-base flex items-center gap-2">
+            <User className="h-4 w-4" />
+            {t("profile.accountInfo")}
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSave} className="space-y-4">
             <div className="space-y-2">
               <Label>{t("auth.email")}</Label>
-              <Input value={email} disabled />
+              <Input value={email} disabled className="bg-muted" />
             </div>
 
             <div className="space-y-2">
@@ -112,7 +193,10 @@ export default function ProfilePage() {
                   <button
                     key={lang}
                     type="button"
-                    onClick={() => setLanguage(lang)}
+                    onClick={() => {
+                      setLanguage(lang);
+                      setLanguageTouched(true);
+                    }}
                     className={`rounded-full px-4 py-1.5 text-sm border transition-colors ${
                       language === lang
                         ? "bg-primary text-primary-foreground border-primary"
@@ -125,25 +209,106 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <Button type="submit" className="w-full" disabled={isPending}>
-              {isPending && (
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isPending}
+              data-testid="profile-account-save"
+            >
+              {isPending ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
-              {t("common.save")}
+              ) : saved ? (
+                <Check className="mr-2 h-4 w-4" />
+              ) : null}
+              {saved ? t("profile.saved") : t("common.save")}
             </Button>
-
-            {saved && (
-              <p className="text-sm text-green-600 text-center">
-                {t("common.save")} ✓
-              </p>
-            )}
           </form>
         </CardContent>
       </Card>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Lock className="h-4 w-4" />
+            {passwordTitle}
+          </CardTitle>
+          <CardDescription>{passwordHint}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handlePasswordUpdate} className="space-y-4">
+            {hasPassword && (
+              <div className="space-y-2">
+                <Label htmlFor="currentPassword">
+                  {t("profile.currentPassword")}
+                </Label>
+                <Input
+                  id="currentPassword"
+                  type="password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                />
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="newPassword">
+                {t("profile.newPassword")}
+              </Label>
+              <Input
+                id="newPassword"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                placeholder={t("auth.passwordHint")}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="confirmNewPassword">
+                {t("auth.confirmPassword")}
+              </Label>
+              <Input
+                id="confirmNewPassword"
+                type="password"
+                value={confirmNewPassword}
+                onChange={(e) => setConfirmNewPassword(e.target.value)}
+                required
+                minLength={6}
+                autoComplete="new-password"
+              />
+            </div>
+
+            {passwordError && (
+              <p className="text-sm text-destructive">{passwordError}</p>
+            )}
+
+            <Button
+              type="submit"
+              variant="outline"
+              className="w-full"
+              disabled={passwordLoading}
+            >
+              {passwordLoading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : passwordSaved ? (
+                <Check className="mr-2 h-4 w-4" />
+              ) : null}
+              {passwordSaved ? t("profile.passwordChanged") : passwordTitle}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Separator />
+
       <Button
         variant="outline"
-        className="w-full"
+        className="w-full text-destructive"
         onClick={handleSignOut}
       >
         <LogOut className="h-4 w-4 mr-2" />

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test.describe("Welcome Page", () => {
+test.describe("Welcome Page (unauthenticated)", () => {
   test("shows app name and welcome message in English", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -9,6 +9,30 @@ test.describe("Welcome Page", () => {
     await expect(
       page.getByText("All your recipes in one place")
     ).toBeVisible();
+  });
+
+  test("shows sign in and sign up buttons", async ({ page }) => {
+    await page.goto("/");
+    await expect(
+      page.getByRole("link", { name: /sign in/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /sign up/i })
+    ).toBeVisible();
+  });
+
+  test("sign in button navigates to login page", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: /sign in/i }).click();
+    await page.waitForURL(/\/auth\/login/);
+    await expect(page.locator('input[type="email"]')).toBeVisible();
+  });
+
+  test("sign up button navigates to signup page", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: /sign up/i }).click();
+    await page.waitForURL(/\/auth\/signup/);
+    await expect(page.locator('input[id="displayName"]')).toBeVisible();
   });
 
   test("shows the app icon", async ({ page }) => {
@@ -31,12 +55,15 @@ test.describe("Welcome Page - Hungarian", () => {
 });
 
 test.describe("Login Page", () => {
-  test("shows login form with email input and magic link button", async ({
+  test("shows login form with email, password, and magic link", async ({
     page,
   }) => {
     await page.goto("/auth/login");
-    await expect(page.getByText("Sign in")).toBeVisible();
     await expect(page.locator('input[type="email"]')).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /sign in/i })
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: /send magic link/i })
     ).toBeVisible();
@@ -56,10 +83,28 @@ test.describe("Login Page", () => {
     await expect(page.locator('input[id="displayName"]')).toBeVisible();
   });
 
-  test("email input has required attribute", async ({ page }) => {
+  test("email and password inputs have required attribute", async ({
+    page,
+  }) => {
     await page.goto("/auth/login");
-    const emailInput = page.locator('input[type="email"]');
-    await expect(emailInput).toHaveAttribute("required", "");
+    await expect(page.locator('input[type="email"]')).toHaveAttribute(
+      "required",
+      ""
+    );
+    await expect(page.locator('input[type="password"]')).toHaveAttribute(
+      "required",
+      ""
+    );
+  });
+
+  test("shows error on invalid credentials", async ({ page }) => {
+    await page.goto("/auth/login");
+    await page.locator('input[type="email"]').fill("bad@example.com");
+    await page.locator('input[type="password"]').fill("wrongpassword");
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page.locator(".text-destructive")).toBeVisible({
+      timeout: 10000,
+    });
   });
 });
 
@@ -74,13 +119,24 @@ test.describe("Login Page - Hungarian", () => {
 });
 
 test.describe("Signup Page", () => {
-  test("shows signup form with name and email inputs", async ({ page }) => {
+  test("shows signup form with name, email, password, and confirm password", async ({
+    page,
+  }) => {
     await page.goto("/auth/signup");
+    await expect(page.locator('input[id="displayName"]')).toBeVisible();
+    await expect(page.locator('input[type="email"]')).toBeVisible();
+    await expect(page.locator('input[id="password"]')).toBeVisible();
+    await expect(page.locator('input[id="confirmPassword"]')).toBeVisible();
     await expect(
       page.getByRole("button", { name: /sign up/i })
     ).toBeVisible();
-    await expect(page.locator('input[type="email"]')).toBeVisible();
-    await expect(page.locator('input[id="displayName"]')).toBeVisible();
+  });
+
+  test("shows subtitle", async ({ page }) => {
+    await page.goto("/auth/signup");
+    await expect(
+      page.getByText("Create your account to start saving recipes")
+    ).toBeVisible();
   });
 
   test("shows link to login page", async ({ page }) => {
@@ -94,6 +150,19 @@ test.describe("Signup Page", () => {
     await page.goto("/auth/signup");
     await page.getByRole("link", { name: /sign in/i }).click();
     await page.waitForURL(/\/auth\/login/);
-    await expect(page.getByText("Sign in")).toBeVisible();
+    await expect(page.locator('input[type="email"]')).toBeVisible();
+    await expect(page.locator('input[type="password"]')).toBeVisible();
+  });
+
+  test("shows error when passwords do not match", async ({ page }) => {
+    await page.goto("/auth/signup");
+    await page.locator('input[id="displayName"]').fill("Test User");
+    await page.locator('input[type="email"]').fill("test@example.com");
+    await page.locator('input[id="password"]').fill("password123");
+    await page.locator('input[id="confirmPassword"]').fill("different123");
+    await page.getByRole("button", { name: /sign up/i }).click();
+    await expect(
+      page.getByText("Passwords do not match")
+    ).toBeVisible();
   });
 });
