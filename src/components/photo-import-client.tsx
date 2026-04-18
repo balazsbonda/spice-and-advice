@@ -51,7 +51,10 @@ export function PhotoImportClient({
   const t = useTranslations();
   const tRecipes = useTranslations("recipes");
   const router = useRouter();
-  const fileRef = useRef<HTMLInputElement>(null);
+  /** Opens device camera on mobile when `capture` is set (see MDN `capture`). */
+  const cameraFileRef = useRef<HTMLInputElement>(null);
+  /** Photo library / files without `capture` so gallery stays available. */
+  const galleryFileRef = useRef<HTMLInputElement>(null);
   const [photos, setPhotos] = useState<PhotoEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +82,7 @@ export function PhotoImportClient({
 
       setPhotos((prev) => [...prev, ...newEntries]);
 
-      if (fileRef.current) fileRef.current.value = "";
+      e.target.value = "";
     },
     [photos.length]
   );
@@ -216,27 +219,57 @@ export function PhotoImportClient({
       <Card>
         <CardContent className="pt-4 space-y-4">
           <input
-            ref={fileRef}
+            ref={cameraFileRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={handleFilesSelected}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
+          />
+          <input
+            ref={galleryFileRef}
             type="file"
             accept="image/*"
             multiple
             onChange={handleFilesSelected}
-            className="hidden"
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden
           />
 
           {photos.length === 0 ? (
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-4 py-12 w-full rounded-lg border-2 border-dashed border-muted-foreground/25 hover:border-muted-foreground/50 transition-colors"
-            >
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-                <ImageIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <div className="text-center">
+            <div className="rounded-lg border-2 border-dashed border-muted-foreground/25 p-4 sm:p-6 space-y-4">
+              <div className="text-center space-y-1">
                 <p className="font-medium">{pageTitle}</p>
-                <p className="text-sm text-muted-foreground mt-1">{emptyHint}</p>
+                <p className="text-sm text-muted-foreground">{emptyHint}</p>
               </div>
-            </button>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-auto min-h-24 flex-col gap-2 py-4"
+                  onClick={() => cameraFileRef.current?.click()}
+                >
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                    <Camera className="h-6 w-6 text-muted-foreground" aria-hidden />
+                  </div>
+                  <span>{tRecipes("photoImportTakePhoto")}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-auto min-h-24 flex-col gap-2 py-4"
+                  onClick={() => galleryFileRef.current?.click()}
+                >
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                    <ImageIcon className="h-6 w-6 text-muted-foreground" aria-hidden />
+                  </div>
+                  <span>{tRecipes("photoImportChoosePhotos")}</span>
+                </Button>
+              </div>
+            </div>
           ) : (
             <>
               <div className="grid grid-cols-3 gap-2">
@@ -263,16 +296,30 @@ export function PhotoImportClient({
                 ))}
 
                 {canAddMore && !loading && !preview && (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="aspect-[3/4] flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-muted-foreground/25 hover:border-muted-foreground/50 transition-colors"
-                  >
-                    <Plus className="h-6 w-6 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground">
-                      {tRecipes("addPhoto")}
-                    </span>
-                  </button>
+                  <div className="aspect-[3/4] flex flex-col overflow-hidden rounded-lg border-2 border-dashed border-muted-foreground/25">
+                    <button
+                      type="button"
+                      onClick={() => cameraFileRef.current?.click()}
+                      className="flex flex-1 flex-col items-center justify-center gap-0.5 border-b border-dashed border-muted-foreground/25 bg-muted/20 px-1 py-1 text-center transition-colors hover:bg-muted/40"
+                      title={tRecipes("photoImportTakePhoto")}
+                    >
+                      <Camera className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="text-[10px] leading-tight text-muted-foreground">
+                        {tRecipes("photoImportTakePhoto")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galleryFileRef.current?.click()}
+                      className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-muted/20 px-1 py-1 text-center transition-colors hover:bg-muted/40"
+                      title={tRecipes("photoImportChoosePhotos")}
+                    >
+                      <Plus className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                      <span className="text-[10px] leading-tight text-muted-foreground">
+                        {tRecipes("photoImportChoosePhotos")}
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
 

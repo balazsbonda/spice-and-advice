@@ -109,6 +109,8 @@
     "noGroupsToShare": "Create or join a group first to share recipes",
     "deleteConfirm": "Are you sure you want to delete this recipe?",
     "photoImportHint": "Take a photo of a recipe from a book or magazine",
+    "photoImportTakePhoto": "Take photo",
+    "photoImportChoosePhotos": "Choose from library",
     "addPhoto": "Add page",
     "photoPage": "Recipe page",
     "photoCount": "{count} of {max} photos",

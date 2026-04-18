@@ -109,6 +109,8 @@
     "noGroupsToShare": "Először hozz létre vagy csatlakozz egy csoporthoz a receptek megosztásához",
     "deleteConfirm": "Biztosan törlöd ezt a receptet?",
     "photoImportHint": "Fényképezz le egy receptet egy könyvből vagy magazinból",
+    "photoImportTakePhoto": "Fénykép készítése",
+    "photoImportChoosePhotos": "Választás a galériából",
     "addPhoto": "Oldal hozzáadása",
     "photoPage": "Recept oldal",
     "photoCount": "{count} / {max} fotó",
