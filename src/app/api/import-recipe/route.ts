@@ -7,11 +7,64 @@ interface ParsedRecipe {
   prepTimeMinutes: number | null;
   cookTimeMinutes: number | null;
   sourceUrl: string;
+  /** Absolute URL resolved against the imported page when possible. */
+  imageUrl: string | null;
   sections: Array<{
     title: string | null;
     ingredients: Array<{ name: string; quantity: number | null; unit: string }>;
     steps: Array<{ instruction: string }>;
   }>;
+}
+
+function absoluteUrl(candidate: string, baseUrl: string): string | null {
+  try {
+    return new URL(candidate.trim(), baseUrl).href;
+  } catch {
+    return null;
+  }
+}
+
+/** Schema.org Recipe `image`: string, ImageObject, or array thereof. */
+function extractRecipeImageUrl(data: Record<string, unknown>, sourceUrl: string): string | null {
+  const raw = data.image;
+  if (raw == null) return null;
+
+  const resolve = (v: unknown): string | null => {
+    if (typeof v === "string") return absoluteUrl(v, sourceUrl);
+    if (typeof v === "object" && v !== null) {
+      const o = v as Record<string, unknown>;
+      const url = o.url ?? o.contentUrl;
+      if (typeof url === "string") return absoluteUrl(url, sourceUrl);
+    }
+    return null;
+  };
+
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const href = resolve(item);
+      if (href) return href;
+    }
+    return null;
+  }
+
+  return resolve(raw);
+}
+
+function extractSocialPreviewImage(html: string, baseUrl: string): string | null {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m?.[1]?.trim()) {
+      const href = absoluteUrl(m[1].trim(), baseUrl);
+      if (href) return href;
+    }
+  }
+  return null;
 }
 
 function parseIsoDuration(duration: string | undefined): number | null {
@@ -51,6 +104,13 @@ function parseIngredient(raw: string): { name: string; quantity: number | null; 
   return { quantity: null, unit: "", name: cleaned };
 }
 
+function jsonLdTypeIsRecipe(item: Record<string, unknown>): boolean {
+  const t = item["@type"];
+  if (t === "Recipe") return true;
+  if (Array.isArray(t)) return t.includes("Recipe");
+  return false;
+}
+
 function extractJsonLd(html: string): Record<string, unknown> | null {
   const scriptRegex = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   let match;
@@ -59,16 +119,16 @@ function extractJsonLd(html: string): Record<string, unknown> | null {
       const data = JSON.parse(match[1]);
 
       if (Array.isArray(data)) {
-        const recipe = data.find((item: Record<string, unknown>) => item["@type"] === "Recipe");
+        const recipe = data.find((item: Record<string, unknown>) => jsonLdTypeIsRecipe(item));
         if (recipe) return recipe;
       }
 
       if (data["@graph"] && Array.isArray(data["@graph"])) {
-        const recipe = data["@graph"].find((item: Record<string, unknown>) => item["@type"] === "Recipe");
+        const recipe = data["@graph"].find((item: Record<string, unknown>) => jsonLdTypeIsRecipe(item));
         if (recipe) return recipe;
       }
 
-      if (data["@type"] === "Recipe") return data;
+      if (jsonLdTypeIsRecipe(data as Record<string, unknown>)) return data as Record<string, unknown>;
     } catch {
       continue;
     }
@@ -118,6 +178,8 @@ function parseRecipeFromJsonLd(data: Record<string, unknown>, sourceUrl: string)
     }];
   }
 
+  const imageFromLd = extractRecipeImageUrl(data, sourceUrl);
+
   return {
     title: (data.name as string) || "Imported Recipe",
     description: (data.description as string) || "",
@@ -125,6 +187,7 @@ function parseRecipeFromJsonLd(data: Record<string, unknown>, sourceUrl: string)
     prepTimeMinutes: parseIsoDuration(data.prepTime as string | undefined),
     cookTimeMinutes: parseIsoDuration(data.cookTime as string | undefined),
     sourceUrl,
+    imageUrl: imageFromLd,
     sections,
   };
 }
@@ -168,7 +231,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const recipe = parseRecipeFromJsonLd(jsonLd, url);
+    let recipe = parseRecipeFromJsonLd(jsonLd, url);
+    if (!recipe.imageUrl) {
+      const og = extractSocialPreviewImage(html, url);
+      recipe = { ...recipe, imageUrl: og };
+    }
     return NextResponse.json({ recipe });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";

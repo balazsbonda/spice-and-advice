@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Roboto_Flex, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
+/** M3-aligned UI font (Google-app-style rhythm); variable consumed in globals.css */
+const robotoFlex = Roboto_Flex({
   variable: "--font-geist-sans",
   subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -33,7 +35,7 @@ export default function RootLayout({
 }) {
   return (
     <html
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${robotoFlex.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         <meta

@@ -32,7 +32,8 @@ export default async function EditRecipePage({
         recipe_ingredients(name, quantity, unit, sort_order),
         recipe_steps(instruction, step_number)
       ),
-      recipe_categories(category_id)
+      recipe_categories(category_id),
+      recipe_images(id, storage_path, is_primary)
     `
     )
     .eq("id", id)

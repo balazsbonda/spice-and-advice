@@ -19,6 +19,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { RecipePrimaryPhotoEditor } from "@/components/recipe-primary-photo-editor";
 
 interface Ingredient {
   name: string;
@@ -64,6 +65,11 @@ export interface RecipeFormData {
   }>;
   recipe_categories: Array<{
     category_id: string;
+  }>;
+  recipe_images?: Array<{
+    id: string;
+    storage_path: string;
+    is_primary: boolean;
   }>;
 }
 
@@ -332,19 +338,25 @@ export function RecipeForm({
     });
   }
 
-  const isEdit = !!initialData;
+  const primaryStoragePath =
+    initialData?.recipe_images?.find((img) => img.is_primary)?.storage_path ??
+    null;
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
-      <h1 className="text-2xl font-bold">
-        {isEdit ? t("recipes.editRecipe") : t("recipes.newRecipe")}
-      </h1>
-
       {error && (
         <div className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
           {error}
         </div>
       )}
+
+      {initialData?.id ? (
+        <RecipePrimaryPhotoEditor
+          recipeId={initialData.id}
+          title={title || initialData.title}
+          storagePath={primaryStoragePath}
+        />
+      ) : null}
 
       <div className="space-y-4">
         <div className="space-y-2">

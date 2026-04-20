@@ -39,7 +39,7 @@ export function RecipeCard({
     return (
       <Link
         href={`/recipes/${id}`}
-        className="block rounded-lg border bg-card text-card-foreground shadow-sm transition-colors hover:bg-accent/50 active:bg-accent/70"
+        className="ui-transition block rounded-xl border border-outline-variant/80 bg-card text-card-foreground shadow-sm hover:border-outline/90 hover:bg-primary-container/25 active:bg-primary-container/35"
       >
         <div className="flex gap-3 p-2.5 sm:p-3">
           <div

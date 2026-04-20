@@ -1,6 +1,6 @@
 import { redirect } from "@/i18n/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { BottomNav } from "@/components/bottom-nav";
+import { AppShell } from "@/components/layout/app-shell";
 import { getLocale } from "next-intl/server";
 
 export default async function AppLayout({
@@ -18,10 +18,5 @@ export default async function AppLayout({
     redirect({ href: "/auth/login", locale });
   }
 
-  return (
-    <>
-      <div className="flex-1 pb-20">{children}</div>
-      <BottomNav />
-    </>
-  );
+  return <AppShell>{children}</AppShell>;
 }

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import type { RecipeSourceType } from "@/lib/recipe-source-type";
+import { downloadAndStoreRecipePrimaryFromUrl } from "@/lib/actions/recipe-photo";
 
 interface SectionInput {
   title: string | null;
@@ -27,6 +28,8 @@ interface RecipeInput {
   sections: SectionInput[];
   categoryIds: string[];
   sourceType?: RecipeSourceType;
+  /** When set (e.g. URL import), server downloads and stores as primary recipe image. */
+  primaryImageUrl?: string | null;
 }
 
 export async function createRecipe(input: RecipeInput) {
@@ -73,6 +76,19 @@ export async function createRecipe(input: RecipeInput) {
 
     if (catError) {
       return { error: catError.message };
+    }
+  }
+
+  const primaryImageUrl = input.primaryImageUrl?.trim();
+  if (primaryImageUrl) {
+    const imgResult = await downloadAndStoreRecipePrimaryFromUrl(
+      supabase,
+      user.id,
+      recipe.id,
+      primaryImageUrl
+    );
+    if (!imgResult.success) {
+      console.warn("[createRecipe] Recipe image import skipped:", imgResult.error);
     }
   }
 

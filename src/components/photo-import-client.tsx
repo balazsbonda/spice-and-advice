@@ -49,6 +49,7 @@ export function PhotoImportClient({
   captureTips,
 }: PhotoImportClientProps) {
   const t = useTranslations();
+  const tCommon = useTranslations("common");
   const tRecipes = useTranslations("recipes");
   const router = useRouter();
   /** Opens device camera on mobile when `capture` is set (see MDN `capture`). */
@@ -175,11 +176,10 @@ export function PhotoImportClient({
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
       <div className="flex items-center gap-3">
         <Link href="/recipes">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" aria-label={tCommon("back")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">{pageTitle}</h1>
       </div>
 
       {captureTips && captureTips.length > 0 && (

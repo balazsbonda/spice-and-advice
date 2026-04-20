@@ -7,9 +7,9 @@ import { BookOpen, Users, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { href: "/recipes", icon: BookOpen, labelKey: "nav.recipes" },
-  { href: "/groups", icon: Users, labelKey: "nav.groups" },
-  { href: "/profile", icon: User, labelKey: "nav.profile" },
+  { href: "/recipes", icon: BookOpen, labelKey: "nav.recipes" as const },
+  { href: "/groups", icon: Users, labelKey: "nav.groups" as const },
+  { href: "/profile", icon: User, labelKey: "nav.profile" as const },
 ] as const;
 
 export function BottomNav() {
@@ -17,24 +17,36 @@ export function BottomNav() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 safe-area-bottom">
-      <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-4">
+    <nav
+      className="fixed bottom-0 left-0 right-0 z-40 border-t border-outline-variant/80 bg-surface-container-high/95 backdrop-blur-md supports-[backdrop-filter]:bg-surface-container-high/85 safe-area-bottom md:hidden"
+      aria-label={t("common.mainNavigation")}
+      data-testid="bottom-nav"
+    >
+      <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
         {navItems.map(({ href, icon: Icon, labelKey }) => {
-          const isActive = pathname.startsWith(href);
+          const isActive =
+            pathname === href || pathname.startsWith(`${href}/`);
 
           return (
             <Link
               key={href}
               href={href}
               className={cn(
-                "flex flex-col items-center gap-1 px-3 py-2 text-xs transition-colors",
+                "ui-transition flex min-h-12 min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                 isActive
-                  ? "text-primary"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-primary-container text-on-primary-container"
+                  : "text-on-surface-variant hover:text-on-surface"
               )}
             >
-              <Icon className="h-5 w-5" />
-              <span>{t(labelKey)}</span>
+              <Icon
+                className={cn(
+                  "h-5 w-5 shrink-0",
+                  isActive && "text-on-primary-container"
+                )}
+              />
+              <span className="max-w-[4.5rem] truncate leading-tight">
+                {t(labelKey)}
+              </span>
             </Link>
           );
         })}

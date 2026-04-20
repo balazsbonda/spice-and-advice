@@ -33,11 +33,10 @@ export function JoinGroupClient({ inviteCode }: { inviteCode: string }) {
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
       <div className="flex items-center gap-3">
         <Link href="/groups">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" aria-label={t("common.back")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">{t("groups.joinFromLink")}</h1>
       </div>
 
       <Card>

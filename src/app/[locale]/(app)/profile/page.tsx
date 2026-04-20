@@ -159,7 +159,6 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
-      <h1 className="text-2xl font-bold">{t("profile.title")}</h1>
 
       <Card>
         <CardHeader>

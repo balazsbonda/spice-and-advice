@@ -22,6 +22,8 @@ interface ImportedRecipe {
   prepTimeMinutes: number | null;
   cookTimeMinutes: number | null;
   sourceUrl: string;
+  /** Absolute image URL from JSON-LD or social meta; stored on save via server download. */
+  imageUrl?: string | null;
   sections: Array<{
     title: string | null;
     ingredients: Array<{ name: string; quantity: number | null; unit: string }>;
@@ -65,10 +67,12 @@ export default function ImportRecipePage() {
   function handleSave() {
     if (!preview) return;
     startTransition(async () => {
+      const { imageUrl, ...rest } = preview;
       const result = await createRecipe({
-        ...preview,
+        ...rest,
         categoryIds: [],
         sourceType: "url_import",
+        primaryImageUrl: imageUrl ?? undefined,
       });
       if (result?.error) {
         setError(result.error);
@@ -80,11 +84,10 @@ export default function ImportRecipePage() {
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
       <div className="flex items-center gap-3">
         <Link href="/recipes">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" aria-label={t("common.back")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
-        <h1 className="text-2xl font-bold">{t("recipes.importByLink")}</h1>
       </div>
 
       <Card>
@@ -126,6 +129,17 @@ export default function ImportRecipePage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {preview.imageUrl ? (
+              <div className="relative aspect-video w-full overflow-hidden rounded-lg border bg-muted">
+                {/* eslint-disable-next-line @next/next/no-img-element -- arbitrary external preview URL */}
+                <img
+                  src={preview.imageUrl}
+                  alt={preview.title}
+                  className="h-full w-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+              </div>
+            ) : null}
             {preview.description && (
               <p className="text-sm text-muted-foreground line-clamp-3">
                 {preview.description}

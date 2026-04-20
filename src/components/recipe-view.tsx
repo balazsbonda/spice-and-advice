@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Link } from "@/i18n/navigation";
 import { RecipeShareDialog } from "@/components/recipe-share-dialog";
+import { RecipePrimaryPhotoEditor } from "@/components/recipe-primary-photo-editor";
 import { deleteRecipe } from "@/lib/actions/recipe";
 import {
   Clock,
@@ -133,19 +134,27 @@ export function RecipeView({ recipe, isOwner, shares }: RecipeViewProps) {
 
   return (
     <div className="space-y-6" data-testid="recipe-detail">
-      {primaryImage && (
-        <div className="aspect-video w-full overflow-hidden rounded-xl bg-muted">
-          <img
-            src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/recipe-images/${primaryImage.storage_path}`}
-            alt={recipe.title}
-            className="h-full w-full object-cover"
-          />
-        </div>
+      {isOwner ? (
+        <RecipePrimaryPhotoEditor
+          recipeId={recipe.id}
+          title={recipe.title}
+          storagePath={primaryImage?.storage_path ?? null}
+        />
+      ) : (
+        primaryImage && (
+          <div className="aspect-video w-full overflow-hidden rounded-xl bg-muted">
+            <img
+              src={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/recipe-images/${primaryImage.storage_path}`}
+              alt={recipe.title}
+              className="h-full w-full object-cover"
+            />
+          </div>
+        )
       )}
 
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h1 className="text-2xl font-bold">{recipe.title}</h1>
+          <h1 className="text-headline-small text-on-surface">{recipe.title}</h1>
           {recipe.description && (
             <p className="mt-1 text-muted-foreground">{recipe.description}</p>
           )}

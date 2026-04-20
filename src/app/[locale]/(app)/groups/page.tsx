@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { createGroup, joinGroup } from "@/lib/actions/group";
 import { Link } from "@/i18n/navigation";
 import { Plus, Users, LogIn, Loader2 } from "lucide-react";
+import { EmptyState } from "@/components/empty-state";
 
 interface Group {
   group_id: string;
@@ -76,25 +77,29 @@ export default function GroupsPage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">{t("groups.title")}</h1>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => { setShowJoin(!showJoin); setShowCreate(false); }}>
-            <LogIn className="h-4 w-4 mr-1" />
-            {t("groups.joinGroup")}
-          </Button>
-          <Button
-            size="sm"
-            data-testid="groups-toggle-create"
-            onClick={() => {
-              setShowCreate(!showCreate);
-              setShowJoin(false);
-            }}
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            {t("groups.newGroup")}
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setShowJoin(!showJoin);
+            setShowCreate(false);
+          }}
+        >
+          <LogIn className="h-4 w-4 mr-1" />
+          {t("groups.joinGroup")}
+        </Button>
+        <Button
+          size="sm"
+          data-testid="groups-toggle-create"
+          onClick={() => {
+            setShowCreate(!showCreate);
+            setShowJoin(false);
+          }}
+        >
+          <Plus className="h-4 w-4 mr-1" />
+          {t("groups.newGroup")}
+        </Button>
       </div>
 
       {error && (
@@ -150,10 +155,7 @@ export default function GroupsPage() {
       )}
 
       {groups.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <Users className="h-12 w-12 text-muted-foreground" />
-          <p className="text-muted-foreground">{t("groups.noGroups")}</p>
-        </div>
+        <EmptyState icon={Users} description={t("groups.noGroups")} />
       ) : (
         <div className="grid gap-3">
           {groups.map((gm) => (

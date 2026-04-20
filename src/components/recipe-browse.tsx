@@ -7,7 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Plus,
+  BookOpen,
   LinkIcon,
   Camera,
   PenLine,
@@ -25,6 +25,8 @@ import {
   collectCategoryOptions,
   filterBrowseRecipes,
 } from "@/lib/recipe-browse-filter";
+import { EmptyState } from "@/components/empty-state";
+import { FilterChipRow } from "@/components/filter-chip-row";
 
 function emptyMessage(
   tab: BrowseTab,
@@ -76,8 +78,9 @@ export function RecipeBrowse({
       data-testid="recipe-browse"
     >
       <div className="mb-6 space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight">{t("browseTitle")}</h1>
-        <p className="text-sm text-muted-foreground">{t("browseSubtitle")}</p>
+        <p className="text-body-medium text-on-surface-variant">
+          {t("browseSubtitle")}
+        </p>
       </div>
 
       <div className="relative mb-4">
@@ -93,10 +96,12 @@ export function RecipeBrowse({
         />
       </div>
 
-      <div
-        className="flex gap-2 mb-4 overflow-x-auto pb-1 -mx-1 px-1"
-        role="tablist"
-        aria-label={t("browseTitle")}
+      <FilterChipRow
+        className="mb-4"
+        scrollProps={{
+          role: "tablist",
+          "aria-label": t("browseTitle"),
+        }}
       >
         {(["all", "mine", "shared"] as const).map((key) => (
           <Button
@@ -106,25 +111,29 @@ export function RecipeBrowse({
             aria-selected={tab === key}
             variant={tab === key ? "default" : "outline"}
             size="sm"
-            className="shrink-0 rounded-full"
+            className="shrink-0 rounded-[var(--radius-chip)] px-4"
             onClick={() => setTab(key)}
             data-testid={`recipe-tab-${key}`}
           >
             {t(`tab_${key}`)}
           </Button>
         ))}
-      </div>
+      </FilterChipRow>
 
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          {t("sortLabel")}
-        </span>
+      <FilterChipRow
+        label={
+          <span className="inline-flex items-center gap-1">
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            {t("sortLabel")}
+          </span>
+        }
+        className="mb-4"
+      >
         <Button
           type="button"
-          variant={sort === "recent" ? "secondary" : "ghost"}
+          variant={sort === "recent" ? "secondary" : "outline"}
           size="sm"
-          className="h-8 rounded-full text-xs"
+          className="h-8 shrink-0 rounded-[var(--radius-chip)] text-xs"
           onClick={() => setSort("recent")}
           data-testid="recipe-sort-recent"
         >
@@ -132,49 +141,48 @@ export function RecipeBrowse({
         </Button>
         <Button
           type="button"
-          variant={sort === "az" ? "secondary" : "ghost"}
+          variant={sort === "az" ? "secondary" : "outline"}
           size="sm"
-          className="h-8 rounded-full text-xs"
+          className="h-8 shrink-0 rounded-[var(--radius-chip)] text-xs"
           onClick={() => setSort("az")}
           data-testid="recipe-sort-az"
         >
           {t("sortAz")}
         </Button>
-      </div>
+      </FilterChipRow>
 
       {categoryOptions.length > 0 && (
-        <div className="mb-5 space-y-2" data-testid="recipe-category-filters">
-          <p className="text-xs font-medium text-muted-foreground">
-            {t("filterByCategory")}
-          </p>
-          <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        <FilterChipRow
+          label={t("filterByCategory")}
+          className="mb-5"
+          data-testid="recipe-category-filters"
+        >
+          <Button
+            type="button"
+            variant={categoryId === null ? "secondary" : "outline"}
+            size="sm"
+            className="shrink-0 rounded-[var(--radius-chip)]"
+            onClick={() => setCategoryId(null)}
+            data-testid="recipe-category-all"
+          >
+            {t("allCategories")}
+          </Button>
+          {categoryOptions.map((cat) => (
             <Button
+              key={cat.id}
               type="button"
-              variant={categoryId === null ? "secondary" : "outline"}
+              variant={categoryId === cat.id ? "secondary" : "outline"}
               size="sm"
-              className="shrink-0 rounded-full"
-              onClick={() => setCategoryId(null)}
-              data-testid="recipe-category-all"
+              className="shrink-0 rounded-[var(--radius-chip)]"
+              onClick={() =>
+                setCategoryId((c) => (c === cat.id ? null : cat.id))
+              }
+              data-testid={`recipe-category-${cat.id}`}
             >
-              {t("allCategories")}
+              {cat.name}
             </Button>
-            {categoryOptions.map((cat) => (
-              <Button
-                key={cat.id}
-                type="button"
-                variant={categoryId === cat.id ? "secondary" : "outline"}
-                size="sm"
-                className="shrink-0 rounded-full"
-                onClick={() =>
-                  setCategoryId((c) => (c === cat.id ? null : cat.id))
-                }
-                data-testid={`recipe-category-${cat.id}`}
-              >
-                {cat.name}
-              </Button>
-            ))}
-          </div>
-        </div>
+          ))}
+        </FilterChipRow>
       )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -227,12 +235,6 @@ export function RecipeBrowse({
               <span className="sr-only">{t("viewCards")}</span>
             </Button>
           </div>
-          <Link href="/recipes/new">
-            <Button size="sm" data-testid="recipe-new-button">
-              <Plus className="h-4 w-4 mr-1" />
-              {t("newRecipe")}
-            </Button>
-          </Link>
         </div>
       </div>
 
@@ -273,19 +275,20 @@ export function RecipeBrowse({
       </div>
 
       {filtered.length === 0 ? (
-        <div
-          className="flex flex-col items-center gap-4 py-16 text-center rounded-xl border border-dashed bg-muted/20 px-4"
+        <EmptyState
+          icon={BookOpen}
+          description={emptyMessage(tab, query, categoryId, t)}
+          className="border-outline-variant/60 bg-surface-container/30"
           data-testid="recipe-browse-empty"
         >
-          <p className="text-muted-foreground text-sm">
-            {emptyMessage(tab, query, categoryId, t)}
-          </p>
           {tab === "mine" && !query && !categoryId && (
             <Link href="/recipes/new">
-              <Button size="sm">{t("newRecipe")}</Button>
+              <Button size="sm" data-testid="recipe-new-button">
+                {t("newRecipe")}
+              </Button>
             </Link>
           )}
-        </div>
+        </EmptyState>
       ) : (
         <div
           className={

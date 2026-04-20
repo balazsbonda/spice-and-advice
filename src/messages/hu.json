@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "Spice & Advice",
+    "mainNavigation": "Fő navigáció",
     "loading": "Betöltés...",
     "save": "Mentés",
     "cancel": "Mégse",
@@ -82,6 +83,10 @@
     "addIngredient": "Hozzávaló hozzáadása",
     "addStep": "Lépés hozzáadása",
     "uploadImage": "Kép feltöltése",
+    "recipeThumbnailAdd": "Receptkép hozzáadása",
+    "recipeThumbnailChange": "Kép cseréje",
+    "recipeThumbnailRemove": "Kép eltávolítása",
+    "recipeThumbnailHint": "A kártyákon és itt látszik. JPG, PNG vagy WebP, legfeljebb 5 MB.",
     "importByLink": "Importálás URL-ből",
     "importByPhoto": "Importálás fotóból",
     "importByHandwriting": "Kézzel írt könyv",

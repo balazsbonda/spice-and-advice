@@ -56,7 +56,7 @@ export function GroupDetailView({ group, members, shares }: GroupDetailViewProps
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">{group.name}</h1>
+      <h1 className="text-headline-small text-on-surface">{group.name}</h1>
 
       <Card>
         <CardHeader className="pb-2">

@@ -66,7 +66,10 @@ test.describe("Recipe browse (authenticated)", () => {
   test("search input shows empty state when nothing matches", async ({
     page,
   }) => {
+    await page.goto("/recipes");
+    await expect(page.getByTestId("recipe-browse")).toBeVisible();
     const search = page.getByTestId("recipe-search-input");
+    await expect(search).toBeVisible();
     await search.fill("zzzznonexistentrecipestring");
     await expect(page.getByTestId("recipe-browse-empty")).toBeVisible();
     await expect(page.getByTestId("recipe-result-count")).toContainText("0");
