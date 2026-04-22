@@ -1,8 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { usePathname } from "@/i18n/navigation";
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { BookOpen, Users, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +14,7 @@ const navItems = [
 export function BottomNav() {
   const t = useTranslations();
   const pathname = usePathname();
+  const router = useRouter();
 
   return (
     <nav
@@ -27,10 +27,16 @@ export function BottomNav() {
           const isActive =
             pathname === href || pathname.startsWith(`${href}/`);
 
+          const handlePrefetch = () => router.prefetch(href);
+
           return (
             <Link
               key={href}
               href={href}
+              prefetch
+              onTouchStart={handlePrefetch}
+              onMouseEnter={handlePrefetch}
+              onFocus={handlePrefetch}
               className={cn(
                 "ui-transition flex min-h-12 min-w-[4.5rem] flex-col items-center justify-center gap-0.5 rounded-full px-3 py-1.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                 isActive

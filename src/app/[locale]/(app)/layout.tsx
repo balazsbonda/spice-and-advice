@@ -1,19 +1,16 @@
 import { redirect } from "@/i18n/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { getLocale } from "next-intl/server";
+import { getCurrentUserId } from "@/lib/auth/get-user-id";
 
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const userId = await getCurrentUserId();
 
-  if (!user) {
+  if (!userId) {
     const locale = await getLocale();
     redirect({ href: "/auth/login", locale });
   }

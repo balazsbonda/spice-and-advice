@@ -1,8 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { usePathname } from "@/i18n/navigation";
-import { Link } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { BookOpen, Users, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +14,7 @@ const navItems = [
 export function NavRail() {
   const t = useTranslations();
   const pathname = usePathname();
+  const router = useRouter();
 
   return (
     <nav
@@ -23,10 +23,14 @@ export function NavRail() {
     >
       {navItems.map(({ href, icon: Icon, labelKey }) => {
         const isActive = pathname === href || pathname.startsWith(`${href}/`);
+        const handlePrefetch = () => router.prefetch(href);
         return (
           <Link
             key={href}
             href={href}
+            prefetch
+            onMouseEnter={handlePrefetch}
+            onFocus={handlePrefetch}
             title={t(labelKey)}
             className={cn(
               "ui-transition flex h-12 w-12 flex-col items-center justify-center rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-primary/40",

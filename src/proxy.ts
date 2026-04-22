@@ -8,7 +8,6 @@ const intlMiddleware = createIntlMiddleware(routing);
 export default async function proxy(request: NextRequest) {
   await updateSession(request);
 
-  // Skip i18n for the auth callback route (no locale prefix needed)
   if (request.nextUrl.pathname.startsWith("/auth/callback")) {
     return;
   }

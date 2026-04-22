@@ -1,3 +1,5 @@
+import { memo } from "react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { BookOpen, Clock, Users } from "lucide-react";
@@ -20,7 +22,7 @@ interface RecipeCardProps {
   variant?: RecipeCardVariant;
 }
 
-export function RecipeCard({
+function RecipeCardImpl({
   id,
   title,
   description,
@@ -39,6 +41,7 @@ export function RecipeCard({
     return (
       <Link
         href={`/recipes/${id}`}
+        prefetch={false}
         className="ui-transition block rounded-xl border border-outline-variant/80 bg-card text-card-foreground shadow-sm hover:border-outline/90 hover:bg-primary-container/25 active:bg-primary-container/35"
       >
         <div className="flex gap-3 p-2.5 sm:p-3">
@@ -49,10 +52,12 @@ export function RecipeCard({
             )}
           >
             {imagePath ? (
-              <img
+              <Image
                 src={imagePath}
                 alt=""
-                className="h-full w-full object-cover"
+                fill
+                sizes="64px"
+                className="object-cover"
               />
             ) : (
               <BookOpen className="h-6 w-6 text-muted-foreground" />
@@ -94,7 +99,11 @@ export function RecipeCard({
 
   if (variant === "grid") {
     return (
-      <Link href={`/recipes/${id}`} className="block h-full">
+      <Link
+        href={`/recipes/${id}`}
+        prefetch={false}
+        className="block h-full"
+      >
         <Card className="h-full overflow-hidden transition-shadow hover:shadow-md active:shadow-sm">
           <div
             className={cn(
@@ -103,10 +112,12 @@ export function RecipeCard({
             )}
           >
             {imagePath ? (
-              <img
+              <Image
                 src={imagePath}
                 alt=""
-                className="h-full w-full object-cover"
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"
+                className="object-cover"
               />
             ) : (
               <BookOpen className="h-10 w-10 text-muted-foreground" />
@@ -140,14 +151,16 @@ export function RecipeCard({
   }
 
   return (
-    <Link href={`/recipes/${id}`}>
+    <Link href={`/recipes/${id}`} prefetch={false}>
       <Card className="overflow-hidden transition-shadow hover:shadow-md active:shadow-sm">
         {imagePath && (
-          <div className="aspect-video w-full overflow-hidden bg-muted">
-            <img
+          <div className="relative aspect-video w-full overflow-hidden bg-muted">
+            <Image
               src={imagePath}
               alt={title}
-              className="h-full w-full object-cover"
+              fill
+              sizes="(max-width: 768px) 100vw, 640px"
+              className="object-cover"
             />
           </div>
         )}
@@ -182,3 +195,5 @@ export function RecipeCard({
     </Link>
   );
 }
+
+export const RecipeCard = memo(RecipeCardImpl);
