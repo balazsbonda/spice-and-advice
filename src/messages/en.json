@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "Spice & Advice",
+    "tagline": "The only place to cook the best",
     "mainNavigation": "Main navigation",
     "loading": "Loading...",
     "save": "Save",

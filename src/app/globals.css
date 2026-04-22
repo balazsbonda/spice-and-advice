@@ -206,6 +206,12 @@
     font-weight: 400;
     letter-spacing: 0.015em;
   }
+  .text-body-small {
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+    font-weight: 400;
+    letter-spacing: 0.012em;
+  }
   .text-label-large {
     font-size: 0.875rem;
     line-height: 1.25rem;

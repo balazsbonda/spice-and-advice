@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
+import { useCommonBrandCopy } from "@/i18n/use-common-brand";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,6 +19,7 @@ import { UtensilsCrossed, Loader2, CheckCircle2 } from "lucide-react";
 
 export default function SignupPage() {
   const t = useTranslations();
+  const { appName, tagline } = useCommonBrandCopy();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -98,7 +100,8 @@ export default function SignupPage() {
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <UtensilsCrossed className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold">{t("common.appName")}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{appName}</h1>
+          <p className="max-w-xs text-sm text-muted-foreground">{tagline}</p>
         </div>
 
         <Card>

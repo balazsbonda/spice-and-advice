@@ -2,7 +2,8 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { usePathname } from "@/i18n/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
+import { useCommonBrandCopy } from "@/i18n/use-common-brand";
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -13,65 +14,69 @@ function normalizePath(pathname: string | null): string {
   return p === "" ? "/" : p;
 }
 
+/** Secondary line under the Spice & Advice lockup (page / section context). */
 export function AppBarTitle() {
   const pathname = usePathname();
-  const tCommon = useTranslations("common");
+  const { appName: appNameDisplay, tagline } = useCommonBrandCopy();
   const tRecipes = useTranslations("recipes");
   const tGroups = useTranslations("groups");
   const tProfile = useTranslations("profile");
 
-  const resolved = useMemo(() => {
+  const contextTitle = useMemo(() => {
     const p = normalizePath(pathname);
     const segments = p.split("/").filter(Boolean);
 
-    let headingLevel: "page" | "brandSubtle" = "page";
+    if (p === "/recipes") return null;
 
-    if (p === "/recipes") return { title: tRecipes("browseTitle"), headingLevel };
-    if (p === "/recipes/new") return { title: tRecipes("newRecipe"), headingLevel };
-    if (p === "/recipes/import") return { title: tRecipes("importByLink"), headingLevel };
+    if (p === "/recipes/new") return tRecipes("newRecipe");
+    if (p === "/recipes/import") return tRecipes("importByLink");
     if (p === "/recipes/import/handwriting")
-      return { title: tRecipes("importHandwritingTitle"), headingLevel };
-    if (p === "/recipes/photo") return { title: tRecipes("importByPhoto"), headingLevel };
+      return tRecipes("importHandwritingTitle");
+    if (p === "/recipes/photo") return tRecipes("importByPhoto");
 
     if (p.startsWith("/recipes/")) {
       const rest = segments.slice(1);
       if (rest.length >= 2 && rest[1] === "edit" && UUID_RE.test(rest[0])) {
-        return { title: tRecipes("editRecipe"), headingLevel };
+        return tRecipes("editRecipe");
       }
       if (rest.length === 1 && UUID_RE.test(rest[0])) {
-        headingLevel = "brandSubtle";
-        return { title: tCommon("appName"), headingLevel };
+        return null;
       }
     }
 
-    if (p === "/groups") return { title: tGroups("title"), headingLevel };
-    if (p.startsWith("/groups/join/"))
-      return { title: tGroups("joinFromLink"), headingLevel };
+    if (p === "/groups") return tGroups("title");
+    if (p.startsWith("/groups/join/")) return tGroups("joinFromLink");
 
     if (p.startsWith("/groups/")) {
       const id = segments[segments.length - 1];
       if (id && UUID_RE.test(id)) {
-        headingLevel = "brandSubtle";
-        return { title: tCommon("appName"), headingLevel };
+        return null;
       }
     }
 
-    if (p === "/profile") return { title: tProfile("title"), headingLevel };
+    if (p === "/profile") return tProfile("title");
 
-    return { title: tCommon("appName"), headingLevel };
-  }, [pathname, tCommon, tRecipes, tGroups, tProfile]);
-
-  if (resolved.headingLevel === "brandSubtle") {
-    return (
-      <p className="text-label-large text-on-surface-variant truncate">
-        {resolved.title}
-      </p>
-    );
-  }
+    return null;
+  }, [pathname, tRecipes, tGroups, tProfile]);
 
   return (
-    <h1 className="text-title-medium text-on-surface truncate">
-      {resolved.title}
-    </h1>
+    <div className="min-w-0 flex-1">
+      <Link
+        href="/recipes"
+        className="block rounded-md outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
+        <span className="block font-semibold tracking-tight text-on-surface text-title-large leading-[1.15]">
+          {appNameDisplay}
+        </span>
+        <span className="mt-0.5 block max-w-[min(100%,20rem)] text-body-small leading-snug text-on-surface-variant">
+          {tagline}
+        </span>
+      </Link>
+      {contextTitle ? (
+        <p className="mt-1 truncate text-label-medium text-on-surface-variant/95">
+          {contextTitle}
+        </p>
+      ) : null}
+    </div>
   );
 }

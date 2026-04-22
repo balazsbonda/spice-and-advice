@@ -1,6 +1,7 @@
 {
   "common": {
     "appName": "Spice & Advice",
+    "tagline": "Az egyetlen hely, ahol a legjobbat főzheted",
     "mainNavigation": "Fő navigáció",
     "loading": "Betöltés...",
     "save": "Mentés",

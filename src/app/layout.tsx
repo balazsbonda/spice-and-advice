@@ -15,8 +15,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Spice & Advice",
-  description: "All your recipes in one place",
+  title: {
+    default: "Spice & Advice",
+    template: "%s · Spice & Advice",
+  },
+  description: "The only place to cook the best",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
