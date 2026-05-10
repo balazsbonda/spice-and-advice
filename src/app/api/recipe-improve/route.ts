@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { randomUUID } from "crypto";
+import { getClientIp } from "@/lib/security/request";
+import { applyRateLimit } from "@/lib/security/rate-limit";
+import { logApi } from "@/lib/observability/logger";
 
 interface RecipeImprovement {
   summary: string;
@@ -26,6 +29,7 @@ Rules:
 - flavor and technique: max 5 items each.
 - Match the recipe's language when possible (if the recipe is not in English, respond in that language).
 - Do not invent ingredients or steps not implied by the recipe.`;
+const REQUEST_TIMEOUT_MS = 25_000;
 
 function buildRecipePayload(recipe: {
   title: string;
@@ -82,6 +86,7 @@ function buildRecipePayload(recipe: {
 
 export async function POST(request: NextRequest) {
   const requestId = randomUUID();
+  const ip = getClientIp(request);
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -111,6 +116,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const userLimit = applyRateLimit({
+    scope: "recipe-improve:user",
+    identifier: user.id,
+    limit: 12,
+    windowMs: 60_000,
+  });
+  const ipLimit = applyRateLimit({
+    scope: "recipe-improve:ip",
+    identifier: ip,
+    limit: 40,
+    windowMs: 60_000,
+  });
+  if (!userLimit.allowed || !ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again shortly." },
+      { status: 429 }
+    );
+  }
+
   const { data: recipe, error } = await supabase
     .from("recipes")
     .select(
@@ -133,7 +157,12 @@ export async function POST(request: NextRequest) {
     .single();
 
   if (error || !recipe) {
-    console.error("[recipe-improve]", requestId, "fetch failed", error?.message);
+    logApi("warn", "recipe_improve_recipe_not_found", {
+      requestId,
+      userId: user.id,
+      ip,
+      error: error?.message,
+    });
     return NextResponse.json(
       { error: "Recipe not found or not accessible" },
       { status: 404 }
@@ -179,11 +208,16 @@ export async function POST(request: NextRequest) {
           },
         ],
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
-      const errText = await response.text();
-      console.error("[recipe-improve]", requestId, "Claude API", errText);
+      logApi("error", "recipe_improve_upstream_error", {
+        requestId,
+        userId: user.id,
+        ip,
+        status: response.status,
+      });
       return NextResponse.json(
         { error: "Could not generate suggestions right now" },
         { status: 502 }
@@ -193,7 +227,11 @@ export async function POST(request: NextRequest) {
     const data = await response.json();
     const text = data.content?.[0]?.text as string | undefined;
     if (!text) {
-      console.error("[recipe-improve]", requestId, "empty content");
+      logApi("warn", "recipe_improve_empty_content", {
+        requestId,
+        userId: user.id,
+        ip,
+      });
       return NextResponse.json(
         { error: "No response from AI" },
         { status: 502 }
@@ -212,7 +250,11 @@ export async function POST(request: NextRequest) {
       !Array.isArray(parsed.technique) ||
       !Array.isArray(parsed.substitutions)
     ) {
-      console.error("[recipe-improve]", requestId, "invalid shape", parsed);
+      logApi("warn", "recipe_improve_invalid_shape", {
+        requestId,
+        userId: user.id,
+        ip,
+      });
       return NextResponse.json(
         { error: "Unexpected AI response format" },
         { status: 502 }
@@ -221,7 +263,12 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ suggestions: parsed, requestId });
   } catch (e) {
-    console.error("[recipe-improve]", requestId, e);
+    logApi("error", "recipe_improve_failed", {
+      requestId,
+      userId: user.id,
+      ip,
+      error: e instanceof Error ? e.message : "unknown_error",
+    });
     return NextResponse.json(
       { error: "Failed to process suggestions" },
       { status: 500 }

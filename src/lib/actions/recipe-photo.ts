@@ -2,11 +2,27 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { isSafePublicHttpUrl } from "@/lib/security/url-guard";
+import {
+  detectImageMimeFromBytes,
+  type SupportedImageMime,
+} from "@/lib/security/image-signature";
+import { buildRecipePath } from "@/lib/recipes/paths";
 
 const BUCKET = "recipe-images";
 const MAX_BYTES = 5 * 1024 * 1024;
 
 const ALLOWED_EXT = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "avif"]);
+
+function extensionFromMime(mime: SupportedImageMime): string {
+  if (mime === "image/jpeg") return "jpg";
+  if (mime === "image/png") return "png";
+  if (mime === "image/webp") return "webp";
+  if (mime === "image/gif") return "gif";
+  if (mime === "image/heic") return "heic";
+  if (mime === "image/avif") return "avif";
+  return "jpg";
+}
 
 function extensionFromFile(file: File): string {
   const fromName = file.name.split(".").pop()?.toLowerCase();
@@ -23,28 +39,7 @@ function extensionFromFile(file: File): string {
 const IMAGE_FETCH_UA = "SpiceAndAdvice/1.0 ImageImport";
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 5;
-
-function isUrlSafeForServerFetch(href: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(href);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
-  const host = u.hostname.toLowerCase();
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host === "127.0.0.1" ||
-    host === "[::1]" ||
-    host === "::1"
-  ) {
-    return false;
-  }
-  return true;
-}
+type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 
 /** Strip query when inferring extension from pathname. */
 function extensionFromUrlPath(imageUrl: string): string | null {
@@ -72,21 +67,20 @@ function mimeToExtension(mimeRaw: string): string | null {
 }
 
 /** Download a remote image and attach as primary recipe photo (same storage path pattern as uploads). */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function downloadAndStoreRecipePrimaryFromUrl(
-  supabase: any,
+  supabase: SupabaseServerClient,
   userId: string,
   recipeId: string,
   imageUrl: string
 ): Promise<{ success: true } | { success: false; error: string }> {
   const trimmed = imageUrl.trim();
-  if (!trimmed || !isUrlSafeForServerFetch(trimmed)) {
+  if (!trimmed || !(await isSafePublicHttpUrl(trimmed, { requireHttps: true }))) {
     return { success: false, error: "Invalid image URL" };
   }
 
   const { data: recipe, error: recipeErr } = await supabase
     .from("recipes")
-    .select("id, created_by")
+    .select("id, title, created_by")
     .eq("id", recipeId)
     .single();
 
@@ -99,7 +93,7 @@ export async function downloadAndStoreRecipePrimaryFromUrl(
   let redirects = 0;
 
   while (true) {
-    if (!isUrlSafeForServerFetch(currentUrl)) {
+    if (!(await isSafePublicHttpUrl(currentUrl, { requireHttps: true }))) {
       return { success: false, error: "Invalid image URL" };
     }
 
@@ -161,11 +155,22 @@ export async function downloadAndStoreRecipePrimaryFromUrl(
   if (buf.length === 0) {
     return { success: false, error: "Empty image" };
   }
+  const detectedMime = detectImageMimeFromBytes(buf);
+  if (!detectedMime) {
+    return { success: false, error: "Unsupported image type" };
+  }
+  const detectedExt = extensionFromMime(detectedMime);
+  if (!ext) {
+    ext = detectedExt;
+  } else if (ext !== detectedExt && !(ext === "jpg" && detectedExt === "jpg")) {
+    ext = detectedExt;
+  }
 
   const objectPath = `${userId}/${recipeId}/${crypto.randomUUID()}.${ext}`;
 
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(objectPath, buf, {
     contentType:
+      detectedMime ||
       mimeHeader.split(";")[0].trim() ||
       (ext === "jpg" ? "image/jpeg" : `image/${ext}`),
     upsert: false,
@@ -199,6 +204,7 @@ export async function downloadAndStoreRecipePrimaryFromUrl(
     return { success: false, error: insErr.message };
   }
 
+  revalidatePath(buildRecipePath(recipeId, recipe.title));
   revalidatePath(`/recipes/${recipeId}`);
   revalidatePath("/recipes");
   return { success: true };
@@ -223,7 +229,7 @@ export async function uploadRecipePrimaryPhoto(
 
   const { data: recipe, error: recipeErr } = await supabase
     .from("recipes")
-    .select("id, created_by")
+    .select("id, title, created_by")
     .eq("id", recipeId)
     .single();
 
@@ -245,12 +251,15 @@ export async function uploadRecipePrimaryPhoto(
     return { success: false, error: "Image must be 5 MB or smaller" };
   }
 
-  const ext = extensionFromFile(file);
-  const objectPath = `${user.id}/${recipeId}/${crypto.randomUUID()}.${ext}`;
-
   const buffer = Buffer.from(await file.arrayBuffer());
+  const detectedMime = detectImageMimeFromBytes(buffer);
+  if (!detectedMime) {
+    return { success: false, error: "Unsupported image type" };
+  }
+  const ext = extensionFromMime(detectedMime) || extensionFromFile(file);
+  const objectPath = `${user.id}/${recipeId}/${crypto.randomUUID()}.${ext}`;
   const { error: upErr } = await supabase.storage.from(BUCKET).upload(objectPath, buffer, {
-    contentType: file.type || `image/${ext}`,
+    contentType: detectedMime || file.type || `image/${ext}`,
     upsert: false,
   });
 
@@ -282,6 +291,7 @@ export async function uploadRecipePrimaryPhoto(
     return { success: false, error: insErr.message };
   }
 
+  revalidatePath(buildRecipePath(recipeId, recipe.title));
   revalidatePath(`/recipes/${recipeId}`);
   revalidatePath("/recipes");
   return { success: true };
@@ -301,7 +311,7 @@ export async function removeRecipePrimaryPhoto(
 
   const { data: recipe, error: recipeErr } = await supabase
     .from("recipes")
-    .select("id, created_by")
+    .select("id, title, created_by")
     .eq("id", recipeId)
     .single();
 
@@ -322,6 +332,7 @@ export async function removeRecipePrimaryPhoto(
     await supabase.from("recipe_images").delete().eq("recipe_id", recipeId);
   }
 
+  revalidatePath(buildRecipePath(recipeId, recipe.title));
   revalidatePath(`/recipes/${recipeId}`);
   revalidatePath("/recipes");
   return { success: true };

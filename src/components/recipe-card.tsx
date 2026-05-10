@@ -5,6 +5,7 @@ import { Link } from "@/i18n/navigation";
 import { BookOpen, Clock, Users } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { buildRecipePath } from "@/lib/recipes/paths";
 
 export type RecipeCardVariant = "comfortable" | "compact" | "grid";
 
@@ -36,11 +37,12 @@ function RecipeCardImpl({
   const t = useTranslations("recipes");
   const totalTime =
     (prepTimeMinutes ?? 0) + (cookTimeMinutes ?? 0) || null;
+  const recipeHref = buildRecipePath(id, title);
 
   if (variant === "compact") {
     return (
       <Link
-        href={`/recipes/${id}`}
+        href={recipeHref}
         prefetch={false}
         className="ui-transition block rounded-xl border border-outline-variant/80 bg-card text-card-foreground shadow-sm hover:border-outline/90 hover:bg-primary-container/25 active:bg-primary-container/35"
       >
@@ -100,7 +102,7 @@ function RecipeCardImpl({
   if (variant === "grid") {
     return (
       <Link
-        href={`/recipes/${id}`}
+        href={recipeHref}
         prefetch={false}
         className="block h-full"
       >
@@ -151,7 +153,7 @@ function RecipeCardImpl({
   }
 
   return (
-    <Link href={`/recipes/${id}`} prefetch={false}>
+    <Link href={recipeHref} prefetch={false}>
       <Card className="overflow-hidden transition-shadow hover:shadow-md active:shadow-sm">
         {imagePath && (
           <div className="relative aspect-video w-full overflow-hidden bg-muted">

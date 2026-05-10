@@ -9,6 +9,7 @@ import { Link } from "@/i18n/navigation";
 import { RecipeShareDialog } from "@/components/recipe-share-dialog";
 import { RecipePrimaryPhotoEditor } from "@/components/recipe-primary-photo-editor";
 import { deleteRecipe } from "@/lib/actions/recipe";
+import { buildRecipeEditPath } from "@/lib/recipes/paths";
 import {
   Clock,
   Users,
@@ -170,7 +171,7 @@ export function RecipeView({ recipe, isOwner, shares }: RecipeViewProps) {
             >
               <Share2 className="h-4 w-4" />
             </Button>
-            <Link href={`/recipes/${recipe.id}/edit`}>
+            <Link href={buildRecipeEditPath(recipe.id, recipe.title)}>
               <Button
                 variant="ghost"
                 size="icon"

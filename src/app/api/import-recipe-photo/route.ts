@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import type { ImportedRecipePayload } from "@/lib/import-recipe-types";
 import type { ImportPhotoMode } from "@/lib/import-recipe-types";
+import { requireApiUser } from "@/lib/auth/api-auth";
+import { applyRateLimit } from "@/lib/security/rate-limit";
+import { logApi } from "@/lib/observability/logger";
+import { detectImageMimeFromBytes } from "@/lib/security/image-signature";
 
 interface ModelEnvelope {
   recipe: ImportedRecipePayload;
@@ -11,6 +16,9 @@ interface ModelEnvelope {
 
 const MAX_PHOTOS = 5;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB per file
+const REQUEST_TIMEOUT_MS = 45_000;
+const ALLOWED_LOCALE_HINTS = new Set(["en", "hu", "en-us", "en-gb", "hu-hu"]);
+const ALLOWED_UNIT_PREFERENCES = new Set(["metric", "imperial"]);
 
 function buildPrompt(
   mode: ImportPhotoMode,
@@ -87,17 +95,6 @@ Recipe object rules:
 - Maintain ingredient and step order as in the source`;
 }
 
-function resolveMediaType(mimeType: string): string {
-  const supported: Record<string, string> = {
-    "image/jpeg": "image/jpeg",
-    "image/jpg": "image/jpeg",
-    "image/png": "image/png",
-    "image/webp": "image/webp",
-    "image/gif": "image/gif",
-  };
-  return supported[mimeType] ?? "image/jpeg";
-}
-
 function normalizeRecipe(raw: ImportedRecipePayload): ImportedRecipePayload {
   const title = String(raw.title ?? "").trim() || "Untitled recipe";
   return {
@@ -171,10 +168,35 @@ function parseModelJson(cleaned: string): ModelEnvelope {
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = randomUUID();
+  const { userId, ip } = await requireApiUser(request);
+  if (!userId) {
+    return NextResponse.json({ error: "Unauthorized", requestId }, { status: 401 });
+  }
+
+  const userLimit = applyRateLimit({
+    scope: "import-photo:user",
+    identifier: userId,
+    limit: 10,
+    windowMs: 60_000,
+  });
+  const ipLimit = applyRateLimit({
+    scope: "import-photo:ip",
+    identifier: ip,
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!userLimit.allowed || !ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again shortly.", requestId },
+      { status: 429 }
+    );
+  }
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "Photo import is not configured. Set ANTHROPIC_API_KEY." },
+      { error: "Photo import is not configured. Set ANTHROPIC_API_KEY.", requestId },
       { status: 503 }
     );
   }
@@ -193,6 +215,14 @@ export async function POST(request: NextRequest) {
     typeof formData.get("unitPreference") === "string"
       ? (formData.get("unitPreference") as string).trim() || null
       : null;
+  const normalizedLocaleHint =
+    localeHint && ALLOWED_LOCALE_HINTS.has(localeHint.toLowerCase())
+      ? localeHint.toLowerCase()
+      : null;
+  const normalizedUnitPreference =
+    unitPreference && ALLOWED_UNIT_PREFERENCES.has(unitPreference.toLowerCase())
+      ? unitPreference.toLowerCase()
+      : null;
 
   const files: File[] = [];
   for (const [key, value] of formData.entries()) {
@@ -202,7 +232,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (files.length === 0) {
-    return NextResponse.json({ error: "No photos provided" }, { status: 400 });
+    return NextResponse.json({ error: "No photos provided", requestId }, { status: 400 });
   }
 
   if (files.length > MAX_PHOTOS) {
@@ -225,18 +255,29 @@ export async function POST(request: NextRequest) {
       );
     }
     const bytes = await file.arrayBuffer();
+    const detectedMime = detectImageMimeFromBytes(new Uint8Array(bytes));
+    if (!detectedMime) {
+      return NextResponse.json(
+        { error: "Unsupported image format. Use JPEG, PNG, WebP, GIF, HEIC, or AVIF." },
+        { status: 400 }
+      );
+    }
     const base64 = Buffer.from(bytes).toString("base64");
     imageContents.push({
       type: "image",
       source: {
         type: "base64",
-        media_type: resolveMediaType(file.type),
+        media_type: detectedMime,
         data: base64,
       },
     });
   }
 
-  const userPrompt = buildPrompt(importMode, localeHint, unitPreference);
+  const userPrompt = buildPrompt(
+    importMode,
+    normalizedLocaleHint,
+    normalizedUnitPreference
+  );
 
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -256,11 +297,17 @@ export async function POST(request: NextRequest) {
           },
         ],
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     if (!response.ok) {
-      const err = await response.text();
-      console.error("Claude API error:", err);
+      logApi("error", "import_recipe_photo_upstream_error", {
+        requestId,
+        userId,
+        ip,
+        route: "/api/import-recipe-photo",
+        status: response.status,
+      });
       return NextResponse.json(
         { error: "Failed to analyze photo" },
         { status: 502 }
@@ -272,7 +319,7 @@ export async function POST(request: NextRequest) {
 
     if (!text) {
       return NextResponse.json(
-        { error: "No response from AI" },
+        { error: "No response from AI", requestId },
         { status: 502 }
       );
     }
@@ -287,13 +334,20 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       recipe: envelope.recipe,
+      requestId,
       parsingNotes: envelope.parsingNotes,
       rawTranscript: envelope.rawTranscript,
       fieldConfidence: envelope.fieldConfidence,
       importMode,
     });
   } catch (err) {
-    console.error("Photo import error:", err);
+    logApi("error", "import_recipe_photo_failed", {
+      requestId,
+      userId,
+      ip,
+      route: "/api/import-recipe-photo",
+      error: err instanceof Error ? err.message : "unknown_error",
+    });
     return NextResponse.json(
       { error: "Failed to process photo" },
       { status: 500 }

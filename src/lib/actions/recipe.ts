@@ -5,6 +5,7 @@ import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
 import type { RecipeSourceType } from "@/lib/recipe-source-type";
 import { downloadAndStoreRecipePrimaryFromUrl } from "@/lib/actions/recipe-photo";
+import { buildRecipePath } from "@/lib/recipes/paths";
 
 interface SectionInput {
   title: string | null;
@@ -93,7 +94,7 @@ export async function createRecipe(input: RecipeInput) {
   }
 
   const locale = await getLocale();
-  redirect({ href: `/recipes/${recipe.id}`, locale });
+  redirect({ href: buildRecipePath(recipe.id, input.title), locale });
 }
 
 export async function updateRecipe(recipeId: string, input: RecipeInput) {
@@ -128,9 +129,11 @@ export async function updateRecipe(recipeId: string, input: RecipeInput) {
 
   if (oldSections && oldSections.length > 0) {
     const sectionIds = oldSections.map((s) => s.id);
-    await supabase.from("recipe_ingredients").delete().in("section_id", sectionIds);
-    await supabase.from("recipe_steps").delete().in("section_id", sectionIds);
-    await supabase.from("recipe_sections").delete().eq("recipe_id", recipeId);
+    await Promise.all([
+      supabase.from("recipe_ingredients").delete().in("section_id", sectionIds),
+      supabase.from("recipe_steps").delete().in("section_id", sectionIds),
+      supabase.from("recipe_sections").delete().eq("recipe_id", recipeId),
+    ]);
   }
 
   const sectionError = await insertSections(supabase, recipeId, input.sections);
@@ -150,15 +153,24 @@ export async function updateRecipe(recipeId: string, input: RecipeInput) {
   }
 
   const locale = await getLocale();
-  redirect({ href: `/recipes/${recipeId}`, locale });
+  redirect({ href: buildRecipePath(recipeId, input.title), locale });
 }
 
 export async function deleteRecipe(recipeId: string) {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Not authenticated" };
+  }
+
   const { error } = await supabase
     .from("recipes")
     .delete()
-    .eq("id", recipeId);
+    .eq("id", recipeId)
+    .eq("created_by", user.id);
 
   if (error) {
     return { error: error.message };
@@ -191,6 +203,27 @@ export async function shareRecipe(recipeId: string, groupId: string) {
 
 export async function unshareRecipe(recipeId: string, groupId: string) {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Not authenticated" };
+  }
+
+  const { data: ownerRecipe, error: ownerCheckError } = await supabase
+    .from("recipes")
+    .select("id")
+    .eq("id", recipeId)
+    .eq("created_by", user.id)
+    .maybeSingle();
+
+  if (ownerCheckError) {
+    return { error: ownerCheckError.message };
+  }
+  if (!ownerRecipe) {
+    return { error: "Not allowed" };
+  }
 
   const { error } = await supabase
     .from("recipe_shares")
@@ -204,52 +237,74 @@ export async function unshareRecipe(recipeId: string, groupId: string) {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function insertSections(supabase: any, recipeId: string, sections: SectionInput[]) {
-  for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-    const section = sections[sIdx];
+  if (sections.length === 0) return null;
 
-    const { data: sectionData, error: sectionError } = await supabase
-      .from("recipe_sections")
-      .insert({
-        recipe_id: recipeId,
-        title: section.title || null,
-        sort_order: sIdx,
-      })
-      .select("id")
-      .single();
+  const sectionPayload = sections.map((section, sortOrder) => ({
+    recipe_id: recipeId,
+    title: section.title || null,
+    sort_order: sortOrder,
+  }));
 
-    if (sectionError || !sectionData) {
-      return sectionError?.message ?? "Failed to create section";
-    }
+  const { data: sectionRows, error: sectionError } = await supabase
+    .from("recipe_sections")
+    .insert(sectionPayload)
+    .select("id, sort_order");
 
-    if (section.ingredients.length > 0) {
-      const { error: ingredientError } = await supabase
-        .from("recipe_ingredients")
-        .insert(
-          section.ingredients.map((ing: SectionInput["ingredients"][number], idx: number) => ({
-            section_id: sectionData.id,
-            name: ing.name,
-            quantity: ing.quantity,
-            unit: ing.unit || null,
-            sort_order: idx,
-          }))
-        );
+  if (sectionError || !sectionRows?.length) {
+    return sectionError?.message ?? "Failed to create sections";
+  }
 
-      if (ingredientError) return ingredientError.message;
-    }
+  const sectionIdByOrder = new Map<number, string>();
+  for (const row of sectionRows as Array<{ id: string; sort_order: number }>) {
+    sectionIdByOrder.set(row.sort_order, row.id);
+  }
 
-    if (section.steps.length > 0) {
-      const { error: stepError } = await supabase
-        .from("recipe_steps")
-        .insert(
-          section.steps.map((step: SectionInput["steps"][number], idx: number) => ({
-            section_id: sectionData.id,
-            step_number: idx + 1,
-            instruction: step.instruction,
-          }))
-        );
+  const ingredientRows: Array<{
+    section_id: string;
+    name: string;
+    quantity: number | null;
+    unit: string | null;
+    sort_order: number;
+  }> = [];
+  const stepRows: Array<{
+    section_id: string;
+    step_number: number;
+    instruction: string;
+  }> = [];
 
-      if (stepError) return stepError.message;
-    }
+  sections.forEach((section, sIdx) => {
+    const sectionId = sectionIdByOrder.get(sIdx);
+    if (!sectionId) return;
+
+    section.ingredients.forEach((ing, idx) => {
+      ingredientRows.push({
+        section_id: sectionId,
+        name: ing.name,
+        quantity: ing.quantity,
+        unit: ing.unit || null,
+        sort_order: idx,
+      });
+    });
+    section.steps.forEach((step, idx) => {
+      stepRows.push({
+        section_id: sectionId,
+        step_number: idx + 1,
+        instruction: step.instruction,
+      });
+    });
+  });
+
+  const ops: Array<Promise<{ error: { message: string } | null }>> = [];
+  if (ingredientRows.length > 0) {
+    ops.push(supabase.from("recipe_ingredients").insert(ingredientRows));
+  }
+  if (stepRows.length > 0) {
+    ops.push(supabase.from("recipe_steps").insert(stepRows));
+  }
+  if (ops.length > 0) {
+    const results = await Promise.all(ops);
+    const failed = results.find((result) => result.error);
+    if (failed?.error) return failed.error.message;
   }
   return null;
 }

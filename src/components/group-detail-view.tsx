@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Link, getPathname } from "@/i18n/navigation";
 import { leaveGroup } from "@/lib/actions/group";
+import { buildRecipePath } from "@/lib/recipes/paths";
 import { Copy, Check, Users, LogOut, BookOpen } from "lucide-react";
 
 interface GroupDetailViewProps {
@@ -115,7 +116,7 @@ export function GroupDetailView({ group, members, shares }: GroupDetailViewProps
               {shares.map((s) => {
                 const recipe = Array.isArray(s.recipes) ? s.recipes[0] : s.recipes;
                 return recipe ? (
-                  <Link key={s.recipe_id} href={`/recipes/${recipe.id}`}>
+                  <Link key={s.recipe_id} href={buildRecipePath(recipe.id, recipe.title)}>
                     <div className="rounded-md border p-3 hover:bg-accent transition-colors">
                       <p className="font-medium text-sm">{recipe.title}</p>
                       {recipe.description && (

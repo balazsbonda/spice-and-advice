@@ -1,4 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
+import { requireApiUser } from "@/lib/auth/api-auth";
+import { applyRateLimit } from "@/lib/security/rate-limit";
+import { isSafePublicHttpUrl } from "@/lib/security/url-guard";
+import { logApi } from "@/lib/observability/logger";
 
 interface ParsedRecipe {
   title: string;
@@ -15,6 +20,8 @@ interface ParsedRecipe {
     steps: Array<{ instruction: string }>;
   }>;
 }
+const MAX_REDIRECTS = 5;
+const MAX_HTML_BYTES = 1_500_000;
 
 function absoluteUrl(candidate: string, baseUrl: string): string | null {
   try {
@@ -193,40 +200,126 @@ function parseRecipeFromJsonLd(data: Record<string, unknown>, sourceUrl: string)
 }
 
 export async function POST(request: NextRequest) {
+  const requestId = randomUUID();
+  const { userId, ip } = await requireApiUser(request);
+  if (!userId) {
+    return NextResponse.json(
+      { error: "Unauthorized", requestId },
+      { status: 401 }
+    );
+  }
+
+  const userLimit = applyRateLimit({
+    scope: "import-recipe:user",
+    identifier: userId,
+    limit: 20,
+    windowMs: 60_000,
+  });
+  const ipLimit = applyRateLimit({
+    scope: "import-recipe:ip",
+    identifier: ip,
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (!userLimit.allowed || !ipLimit.allowed) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again shortly.", requestId },
+      { status: 429 }
+    );
+  }
+
   const { url } = await request.json();
 
   if (!url || typeof url !== "string") {
-    return NextResponse.json({ error: "URL is required" }, { status: 400 });
+    return NextResponse.json({ error: "URL is required", requestId }, { status: 400 });
   }
 
   try {
-    new URL(url);
-  } catch {
-    return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
-  }
-
-  try {
-    const response = await fetch(url, {
-      headers: {
-        "User-Agent": "SpiceAndAdvice/1.0 RecipeImporter",
-        "Accept": "text/html",
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!response.ok) {
+    const parsed = new URL(url);
+    if (!(await isSafePublicHttpUrl(parsed.href, { requireHttps: true }))) {
       return NextResponse.json(
-        { error: `Failed to fetch URL: ${response.status}` },
+        { error: "URL is not allowed for import", requestId },
+        { status: 400 }
+      );
+    }
+  } catch {
+    return NextResponse.json({ error: "Invalid URL", requestId }, { status: 400 });
+  }
+
+  try {
+    let currentUrl = url;
+    let redirects = 0;
+    let response: Response | null = null;
+
+    while (true) {
+      if (!(await isSafePublicHttpUrl(currentUrl, { requireHttps: true }))) {
+        return NextResponse.json(
+          { error: "URL is not allowed for import", requestId },
+          { status: 400 }
+        );
+      }
+
+      response = await fetch(currentUrl, {
+        headers: {
+          "User-Agent": "SpiceAndAdvice/1.0 RecipeImporter",
+          Accept: "text/html",
+        },
+        redirect: "manual",
+        signal: AbortSignal.timeout(10_000),
+      });
+
+      if (response.status >= 300 && response.status < 400) {
+        if (redirects >= MAX_REDIRECTS) {
+          return NextResponse.json(
+            { error: "Too many redirects while importing URL", requestId },
+            { status: 422 }
+          );
+        }
+        redirects += 1;
+        const location = response.headers.get("location");
+        if (!location) {
+          return NextResponse.json(
+            { error: "Import URL redirect is invalid", requestId },
+            { status: 422 }
+          );
+        }
+        currentUrl = new URL(location, currentUrl).href;
+        continue;
+      }
+
+      break;
+    }
+
+    if (!response || !response.ok) {
+      return NextResponse.json(
+        { error: `Failed to fetch URL: ${response?.status ?? 0}`, requestId },
         { status: 422 }
       );
     }
 
+    const lenHeader = response.headers.get("content-length");
+    if (lenHeader) {
+      const bytes = Number.parseInt(lenHeader, 10);
+      if (Number.isFinite(bytes) && bytes > MAX_HTML_BYTES) {
+        return NextResponse.json(
+          { error: "Import page is too large to process", requestId },
+          { status: 422 }
+        );
+      }
+    }
+
     const html = await response.text();
+    if (html.length > MAX_HTML_BYTES) {
+      return NextResponse.json(
+        { error: "Import page is too large to process", requestId },
+        { status: 422 }
+      );
+    }
     const jsonLd = extractJsonLd(html);
 
     if (!jsonLd) {
       return NextResponse.json(
-        { error: "No recipe data found on this page" },
+        { error: "No recipe data found on this page", requestId },
         { status: 422 }
       );
     }
@@ -236,9 +329,18 @@ export async function POST(request: NextRequest) {
       const og = extractSocialPreviewImage(html, url);
       recipe = { ...recipe, imageUrl: og };
     }
-    return NextResponse.json({ recipe });
+    return NextResponse.json({ recipe, requestId });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    logApi("error", "import_recipe_failed", {
+      requestId,
+      userId,
+      ip,
+      route: "/api/import-recipe",
+      error: err instanceof Error ? err.message : "unknown_error",
+    });
+    return NextResponse.json(
+      { error: "Failed to import recipe from URL", requestId },
+      { status: 500 }
+    );
   }
 }

@@ -1,13 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import { RecipeForm } from "@/components/recipe-form";
+import { buildRecipePath, extractRecipeIdFromParam } from "@/lib/recipes/paths";
 
 export default async function EditRecipePage({
   params,
 }: {
   params: Promise<{ id: string; locale: string }>;
 }) {
-  const { id, locale } = await params;
+  const { id: routeParam, locale } = await params;
+  const id = extractRecipeIdFromParam(routeParam);
   const supabase = await createClient();
 
   const {
@@ -41,8 +43,16 @@ export default async function EditRecipePage({
 
   if (!recipe) notFound();
 
+  const canonicalParam = buildRecipePath(recipe.id, recipe.title).replace(
+    "/recipes/",
+    ""
+  );
+  if (routeParam !== canonicalParam) {
+    redirect(`/${locale}/recipes/${canonicalParam}/edit`);
+  }
+
   if (recipe.created_by !== user?.id) {
-    redirect(`/${locale}/recipes/${id}`);
+    redirect(`/${locale}/recipes/${canonicalParam}`);
   }
 
   const sortedSections = recipe.recipe_sections

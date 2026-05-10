@@ -45,9 +45,15 @@ export type { BrowseRecipe };
 export function RecipeBrowse({
   recipes,
   currentUserId,
+  page,
+  pageSize,
+  totalCount,
 }: {
   recipes: BrowseRecipe[];
   currentUserId: string;
+  page: number;
+  pageSize: number;
+  totalCount: number;
 }) {
   const t = useTranslations("recipes");
   const [query, setQuery] = useState("");
@@ -71,6 +77,9 @@ export function RecipeBrowse({
       }),
     [recipes, tab, categoryId, query, sort, currentUserId]
   );
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const canGoPrev = page > 1;
+  const canGoNext = page < totalPages;
 
   return (
     <div
@@ -192,6 +201,9 @@ export function RecipeBrowse({
         >
           {t("resultCount", { count: filtered.length })}
         </p>
+        <p className="text-xs text-muted-foreground">
+          Showing page {page} of {totalPages} ({totalCount} total)
+        </p>
         <div className="flex items-center gap-2">
           <div
             className="flex rounded-lg border p-0.5"
@@ -290,40 +302,54 @@ export function RecipeBrowse({
           )}
         </EmptyState>
       ) : (
-        <div
-          className={
-            cardLayout === "grid"
-              ? "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
-              : cardLayout === "compact"
-                ? "flex flex-col gap-2"
-                : "grid gap-4 sm:grid-cols-2"
-          }
-          data-testid="recipe-browse-grid"
-        >
-          {filtered.map((recipe) => {
-            const primaryImage = recipe.recipe_images.find(
-              (img) => img.is_primary
-            );
-            const isMine = recipe.created_by === currentUserId;
-            return (
-              <RecipeCard
-                key={recipe.id}
-                id={recipe.id}
-                title={recipe.title}
-                description={recipe.description}
-                servings={recipe.servings}
-                prepTimeMinutes={recipe.prep_time_minutes}
-                cookTimeMinutes={recipe.cook_time_minutes}
-                imagePath={
-                  primaryImage
-                    ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/recipe-images/${primaryImage.storage_path}`
-                    : null
-                }
-                badge={isMine ? null : t("badgeShared")}
-                variant={cardLayout}
-              />
-            );
-          })}
+        <div className="space-y-4">
+          <div
+            className={
+              cardLayout === "grid"
+                ? "grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4"
+                : cardLayout === "compact"
+                  ? "flex flex-col gap-2"
+                  : "grid gap-4 sm:grid-cols-2"
+            }
+            data-testid="recipe-browse-grid"
+          >
+            {filtered.map((recipe) => {
+              const primaryImage = recipe.recipe_images.find(
+                (img) => img.is_primary
+              );
+              const isMine = recipe.created_by === currentUserId;
+              return (
+                <RecipeCard
+                  key={recipe.id}
+                  id={recipe.id}
+                  title={recipe.title}
+                  description={recipe.description}
+                  servings={recipe.servings}
+                  prepTimeMinutes={recipe.prep_time_minutes}
+                  cookTimeMinutes={recipe.cook_time_minutes}
+                  imagePath={
+                    primaryImage
+                      ? `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/recipe-images/${primaryImage.storage_path}`
+                      : null
+                  }
+                  badge={isMine ? null : t("badgeShared")}
+                  variant={cardLayout}
+                />
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <Link href={canGoPrev ? `/recipes?page=${page - 1}` : "/recipes"} aria-disabled={!canGoPrev}>
+              <Button variant="outline" size="sm" disabled={!canGoPrev}>
+                Previous
+              </Button>
+            </Link>
+            <Link href={canGoNext ? `/recipes?page=${page + 1}` : `/recipes?page=${page}`}>
+              <Button variant="outline" size="sm" disabled={!canGoNext}>
+                Next
+              </Button>
+            </Link>
+          </div>
         </div>
       )}
     </div>

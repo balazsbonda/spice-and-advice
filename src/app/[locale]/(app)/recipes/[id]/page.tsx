@@ -1,13 +1,16 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import { RecipeView } from "@/components/recipe-view";
+import { redirect } from "@/i18n/navigation";
+import { buildRecipePath, extractRecipeIdFromParam } from "@/lib/recipes/paths";
 
 export default async function RecipeDetailPage({
   params,
 }: {
   params: Promise<{ id: string; locale: string }>;
 }) {
-  const { id } = await params;
+  const { id: routeParam, locale } = await params;
+  const id = extractRecipeIdFromParam(routeParam);
   const supabase = await createClient();
 
   const {
@@ -44,6 +47,11 @@ export default async function RecipeDetailPage({
 
   if (!recipe) {
     notFound();
+  }
+
+  const canonicalPath = buildRecipePath(recipe.id, recipe.title);
+  if (routeParam !== canonicalPath.replace("/recipes/", "")) {
+    redirect({ href: canonicalPath, locale });
   }
 
   const sortedSections = recipe.recipe_sections
