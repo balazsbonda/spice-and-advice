@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "@/i18n/navigation";
 import { getLocale } from "next-intl/server";
@@ -93,6 +94,11 @@ export async function createRecipe(input: RecipeInput) {
     }
   }
 
+  // Invalidate cached browse pages so the new recipe shows up immediately.
+  // Without this, the Next.js full route cache keeps serving the prior render.
+  revalidatePath("/recipes");
+  revalidatePath(buildRecipePath(recipe.id, input.title));
+
   const locale = await getLocale();
   redirect({ href: buildRecipePath(recipe.id, input.title), locale });
 }
@@ -152,6 +158,9 @@ export async function updateRecipe(recipeId: string, input: RecipeInput) {
     if (catError) return { error: catError.message };
   }
 
+  revalidatePath("/recipes");
+  revalidatePath(buildRecipePath(recipeId, input.title));
+
   const locale = await getLocale();
   redirect({ href: buildRecipePath(recipeId, input.title), locale });
 }
@@ -175,6 +184,8 @@ export async function deleteRecipe(recipeId: string) {
   if (error) {
     return { error: error.message };
   }
+
+  revalidatePath("/recipes");
 
   const locale = await getLocale();
   redirect({ href: "/recipes", locale });
