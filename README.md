@@ -35,6 +35,21 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
+## Local MCP setup (Cursor)
+
+This project ships a `.cursor/mcp.example.json` template that configures the
+Supabase and Vercel MCP servers Cursor talks to. To set it up locally:
+
+1. Copy `.cursor/mcp.example.json` to `.cursor/mcp.json`.
+2. Generate a Supabase personal access token at
+   <https://supabase.com/dashboard/account/tokens> and paste it into the
+   `SUPABASE_ACCESS_TOKEN` placeholder.
+3. Restart the MCP server in Cursor (`Settings → MCP → supabase → toggle`).
+
+`.cursor/mcp.json` is **gitignored** because it holds personal API tokens.
+Never commit it. The token is account-scoped and long-lived; treat it like a
+password. If it leaks, revoke it immediately at the same dashboard URL.
+
 ## AI provider configuration
 
 Two API routes call a Claude model:
@@ -68,19 +83,14 @@ keys live in the app.
 ### Production / Vercel with Bedrock — known gap
 
 Vercel does not have access to your local SSO cache. To run with
-`AI_PROVIDER=bedrock` in production you need one of:
+`AI_PROVIDER=bedrock` in production you need a credential strategy. See
+[`docs/bedrock-vercel-auth.md`](docs/bedrock-vercel-auth.md) for the full
+options (long-lived IAM keys vs. OIDC federation), step-by-step setup, and
+which one to start with.
 
-1. **Static IAM user credentials** stored as Vercel env vars
-   (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`). Long-lived; rotate
-   regularly. Acceptable for low-traffic apps; not preferred.
-2. **AWS IAM Roles Anywhere** with X.509 client certs, or
-3. **OIDC federation from Vercel to AWS** (preferred long-term — short-lived
-   credentials, no static keys). Requires setting up an AWS IAM identity
-   provider for Vercel's OIDC issuer.
-
-Until one of these is in place for the deployed environment, leave
-`AI_PROVIDER` unset in Vercel so production keeps using the existing
-`ANTHROPIC_API_KEY` path.
+Until that is in place for the deployed environment, leave `AI_PROVIDER`
+unset in Vercel so production keeps using the existing `ANTHROPIC_API_KEY`
+path.
 
 ### Image format note
 

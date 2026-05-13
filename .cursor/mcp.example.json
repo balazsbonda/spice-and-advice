@@ -1,0 +1,19 @@
+{
+  "_comment": "Copy this file to .cursor/mcp.json and fill in your own tokens. The real .cursor/mcp.json is gitignored and holds developer-specific secrets (Supabase personal access token, etc.) — never commit it. See README.md > 'Local MCP setup' for the full how-and-why.",
+  "mcpServers": {
+    "vercel": {
+      "url": "https://mcp.vercel.com"
+    },
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase@latest",
+        "--project-ref=yukrbsqkgoyehtjkghri"
+      ],
+      "env": {
+        "SUPABASE_ACCESS_TOKEN": "<paste your Supabase personal access token here — generate at https://supabase.com/dashboard/account/tokens>"
+      }
+    }
+  }
+}
