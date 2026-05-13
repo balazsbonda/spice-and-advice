@@ -6,6 +6,8 @@ import { requireApiUser } from "@/lib/auth/api-auth";
 import { applyRateLimit } from "@/lib/security/rate-limit";
 import { logApi } from "@/lib/observability/logger";
 import { detectImageMimeFromBytes } from "@/lib/security/image-signature";
+import { getAiProvider, AiProviderError } from "@/lib/ai/provider";
+import type { AiContentBlock } from "@/lib/ai/provider";
 
 interface ModelEnvelope {
   recipe: ImportedRecipePayload;
@@ -193,10 +195,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
+  let provider;
+  try {
+    provider = getAiProvider();
+  } catch (e) {
+    logApi("error", "import_recipe_photo_provider_misconfigured", {
+      requestId,
+      userId,
+      ip,
+      error: e instanceof Error ? e.message : "unknown_error",
+    });
     return NextResponse.json(
-      { error: "Photo import is not configured. Set ANTHROPIC_API_KEY.", requestId },
+      { error: "Photo import is not configured.", requestId },
       { status: 503 }
     );
   }
@@ -242,10 +252,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const imageContents: Array<{
-    type: "image";
-    source: { type: "base64"; media_type: string; data: string };
-  }> = [];
+  const imageContents: AiContentBlock[] = [];
 
   for (const file of files) {
     if (file.size > MAX_FILE_SIZE) {
@@ -280,51 +287,22 @@ export async function POST(request: NextRequest) {
   );
 
   try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 4096,
-        messages: [
-          {
-            role: "user",
-            content: [...imageContents, { type: "text", text: userPrompt }],
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    const result = await provider.chat({
+      requestId,
+      messages: [
+        {
+          role: "user",
+          content: [
+            ...imageContents,
+            { type: "text", text: userPrompt },
+          ],
+        },
+      ],
+      maxTokens: 4096,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
 
-    if (!response.ok) {
-      logApi("error", "import_recipe_photo_upstream_error", {
-        requestId,
-        userId,
-        ip,
-        route: "/api/import-recipe-photo",
-        status: response.status,
-      });
-      return NextResponse.json(
-        { error: "Failed to analyze photo" },
-        { status: 502 }
-      );
-    }
-
-    const data = await response.json();
-    const text = data.content?.[0]?.text as string | undefined;
-
-    if (!text) {
-      return NextResponse.json(
-        { error: "No response from AI", requestId },
-        { status: 502 }
-      );
-    }
-
-    const cleaned = text
+    const cleaned = result.text
       .replace(/```json\n?/g, "")
       .replace(/```\n?/g, "")
       .trim();
@@ -341,11 +319,28 @@ export async function POST(request: NextRequest) {
       importMode,
     });
   } catch (err) {
+    if (err instanceof AiProviderError) {
+      logApi("error", "import_recipe_photo_upstream_error", {
+        requestId,
+        userId,
+        ip,
+        route: "/api/import-recipe-photo",
+        provider: provider.name,
+        upstreamStatus: err.upstreamStatus,
+        error: err.message,
+      });
+      return NextResponse.json(
+        { error: "Failed to analyze photo" },
+        { status: 502 }
+      );
+    }
+
     logApi("error", "import_recipe_photo_failed", {
       requestId,
       userId,
       ip,
       route: "/api/import-recipe-photo",
+      provider: provider.name,
       error: err instanceof Error ? err.message : "unknown_error",
     });
     return NextResponse.json(

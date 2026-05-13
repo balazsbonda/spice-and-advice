@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 import { getClientIp } from "@/lib/security/request";
 import { applyRateLimit } from "@/lib/security/rate-limit";
 import { logApi } from "@/lib/observability/logger";
+import { getAiProvider, AiProviderError } from "@/lib/ai/provider";
 
 interface RecipeImprovement {
   summary: string;
@@ -87,10 +88,18 @@ function buildRecipePayload(recipe: {
 export async function POST(request: NextRequest) {
   const requestId = randomUUID();
   const ip = getClientIp(request);
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
+
+  let provider;
+  try {
+    provider = getAiProvider();
+  } catch (e) {
+    logApi("error", "recipe_improve_provider_misconfigured", {
+      requestId,
+      ip,
+      error: e instanceof Error ? e.message : "unknown_error",
+    });
     return NextResponse.json(
-      { error: "Recipe suggestions are not configured. Set ANTHROPIC_API_KEY." },
+      { error: "Recipe suggestions are not configured." },
       { status: 503 }
     );
   }
@@ -190,55 +199,15 @@ export async function POST(request: NextRequest) {
   const userMessage = buildRecipePayload(normalized);
 
   try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 2048,
-        system: IMPROVE_SYSTEM,
-        messages: [
-          {
-            role: "user",
-            content: userMessage,
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    const result = await provider.chat({
+      requestId,
+      system: IMPROVE_SYSTEM,
+      messages: [{ role: "user", content: userMessage }],
+      maxTokens: 2048,
+      timeoutMs: REQUEST_TIMEOUT_MS,
     });
 
-    if (!response.ok) {
-      logApi("error", "recipe_improve_upstream_error", {
-        requestId,
-        userId: user.id,
-        ip,
-        status: response.status,
-      });
-      return NextResponse.json(
-        { error: "Could not generate suggestions right now" },
-        { status: 502 }
-      );
-    }
-
-    const data = await response.json();
-    const text = data.content?.[0]?.text as string | undefined;
-    if (!text) {
-      logApi("warn", "recipe_improve_empty_content", {
-        requestId,
-        userId: user.id,
-        ip,
-      });
-      return NextResponse.json(
-        { error: "No response from AI" },
-        { status: 502 }
-      );
-    }
-
-    const cleaned = text
+    const cleaned = result.text
       .replace(/```json\n?/g, "")
       .replace(/```\n?/g, "")
       .trim();
@@ -254,6 +223,7 @@ export async function POST(request: NextRequest) {
         requestId,
         userId: user.id,
         ip,
+        provider: result.provider,
       });
       return NextResponse.json(
         { error: "Unexpected AI response format" },
@@ -263,10 +233,26 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ suggestions: parsed, requestId });
   } catch (e) {
+    if (e instanceof AiProviderError) {
+      logApi("error", "recipe_improve_upstream_error", {
+        requestId,
+        userId: user.id,
+        ip,
+        provider: provider.name,
+        upstreamStatus: e.upstreamStatus,
+        error: e.message,
+      });
+      return NextResponse.json(
+        { error: "Could not generate suggestions right now" },
+        { status: 502 }
+      );
+    }
+
     logApi("error", "recipe_improve_failed", {
       requestId,
       userId: user.id,
       ip,
+      provider: provider.name,
       error: e instanceof Error ? e.message : "unknown_error",
     });
     return NextResponse.json(
