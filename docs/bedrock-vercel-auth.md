@@ -95,7 +95,7 @@ identity per request. Credentials expire in ~1h.
 - **Right now, today, while traffic is low and you're the only user:**
   Option A is acceptable. Create a dedicated IAM user, scope its policy
   tightly (Bedrock `Converse` + `InvokeModel` on `anthropic.*` model ARNs
-  only), set the two env vars on Vercel, flip `AI_PROVIDER=bedrock`. Plan
+  only), set the env vars on Vercel, flip `AI_PROVIDER=bedrock`. Plan
   to rotate the keys every 90 days.
 - **Before any meaningful production traffic:** migrate to Option C.
 
@@ -103,6 +103,57 @@ There is no shame in shipping Option A first and migrating later — the
 code does not change at all. The AWS SDK's credential chain picks up env
 vars the same way it picks up OIDC-federated credentials. Only Vercel's
 env settings and AWS IAM change.
+
+## Recommended rollout: dual-provider with Anthropic default
+
+The safest production rollout is to set up **both** providers in Vercel
+but leave `AI_PROVIDER` unset, so the deployed app uses Anthropic by
+default. Bedrock keys sit ready but inactive. You can flip to Bedrock
+later by adding `AI_PROVIDER=bedrock` and redeploying; you can roll back
+just as fast by deleting that env var.
+
+### Phase 1 — Anthropic on Vercel (5 min, immediate)
+
+1. Generate an Anthropic API key at
+   <https://console.anthropic.com/settings/keys>. Set a monthly usage
+   limit so the bill is bounded.
+2. In Vercel Project → Settings → Environment Variables, add:
+   - `ANTHROPIC_API_KEY` = `sk-ant-...` (Sensitive on, Production + Preview)
+3. Redeploy the latest production deployment.
+4. Verify by opening a recipe in the deployed app and clicking "Improve
+   this recipe" — should return suggestions in 5–15 s.
+
+After this phase, testers can use both AI features on the deployed URL.
+
+### Phase 2 — Add Bedrock credentials, leave them dormant (20 min)
+
+Do everything in **Option A — concrete steps** above, **except** for
+setting `AI_PROVIDER`. Specifically, set these Vercel env vars:
+
+- `AWS_ACCESS_KEY_ID` (Sensitive)
+- `AWS_SECRET_ACCESS_KEY` (Sensitive)
+- `AWS_REGION` = `us-west-2`
+- `BEDROCK_MODEL_ID` = `us.anthropic.claude-sonnet-4-5-20250929-v1:0`
+
+**Do not** set `AI_PROVIDER`. With it unset, the route handler resolves
+to Anthropic and ignores the AWS vars entirely. No redeploy needed at
+this point — the env vars are inert until used.
+
+### Phase 3 — Switch to Bedrock (1 min, whenever you're ready)
+
+1. Add Vercel env var: `AI_PROVIDER` = `bedrock` (Production + Preview).
+2. Redeploy.
+3. Verify the AI endpoints work; check Vercel runtime logs for
+   `provider: "bedrock"` tagged errors if anything fails.
+
+### Rolling back from Bedrock to Anthropic
+
+- Delete the `AI_PROVIDER` env var (or set it to `anthropic`).
+- Redeploy.
+- Anthropic takes over immediately. No code change, no AWS work.
+
+This is the recovery path if Bedrock has a regional outage or you hit a
+rate-limit issue that doesn't apply to the Anthropic direct API.
 
 ## Option A — concrete steps
 
